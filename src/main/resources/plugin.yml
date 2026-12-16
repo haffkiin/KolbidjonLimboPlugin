@@ -1,0 +1,69 @@
+name: KolbidjonLimboPlugin
+version: 3.0.0
+main: com.novisvet.limbo.KolbidjonLimboPlugin
+api-version: '1.21'
+description: "Лимбо-хаб с мини-играми (SkyWars CubeCraft, TNT Run, Sumo, Mace FFA, Spleef, Паркур-Пирамида) и автовозвратом на основной сервер."
+commands:
+  back:
+    description: Вернуться на основной сервер
+    usage: /back [force]
+    aliases: [main, home, назад, основной, сервер]
+  stay:
+    description: Поставить на паузу автовозврат, чтобы доиграть
+    usage: /stay
+    aliases: [остаться]
+  games:
+    description: Открыть меню мини-игр (SkyWars, TNT Run, Sumo, Mace FFA, Spleef, Паркур)
+    usage: /games
+    aliases: [play, menu, игры, режимы, hub]
+  skywars:
+    description: Зайти в SkyWars (CubeCraft-стиль) или ускорить старт (/sw start)
+    usage: /skywars [sakura|volcano|start]
+    aliases: [sw, скайварс]
+  bedwars:
+    description: Зайти в BedWars (4 команды) или ускорить старт (/bw start)
+    usage: /bedwars [start]
+    aliases: [bw, бедварс]
+  tntrun:
+    description: Зайти в TNT Run
+    usage: /tntrun
+    aliases: [tnt]
+  sumo:
+    description: Зайти в Sumo Knockback
+    usage: /sumo
+  mace:
+    description: Зайти в Mace + Wind Charge FFA (26.2)
+    usage: /mace
+    aliases: [ffa, булава]
+  spleef:
+    description: Зайти в Spleef
+    usage: /spleef
+    aliases: [сплиф]
+  parkour:
+    description: Вернуться в Паркур-Пирамиду на свой чекпоинт (или /parkour reset)
+    usage: /parkour [reset]
+    aliases: [паркур]
+  cp:
+    description: Чекпоинты Паркура (вернуться / сохранить / сбросить)
+    usage: /cp [set|reset]
+    aliases: [checkpoint, чекпоинт]
+  cookie:
+    description: Новогодняя Печенька — работай рукой над рычагом и выстрели молоком!
+    usage: /cookie [start]
+    aliases: [печенька, milk, молоко]
+  gravity:
+    description: Грави-Шторм — арена со сменой гравитации, метеоритами и Грави-Пушкой!
+    usage: /gravity [start]
+    aliases: [грави, grav]
+  gifts:
+    description: Охота за Подарками — новогодняя деревня, сбор и воровство подарков!
+    usage: /gifts [start]
+    aliases: [подарки, gift]
+  bridge:
+    description: Хрустальный Мост — 16 рядов стекла, Снежок-проверка и Толчок соседа!
+    usage: /bridge [start]
+    aliases: [мост, glass]
+  limborestart:
+    description: Мягкий рестарт лимбо с переносом всех игроков обратно на сервер выживания
+    usage: /limborestart
+    aliases: [lrestart]

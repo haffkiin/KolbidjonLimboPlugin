@@ -1,0 +1,16 @@
+main-server:
+  host: "ip152-89-199-107.joinserver.xyz"
+  port: 25666
+  ping-interval-seconds: 4
+  ping-timeout-ms: 2500
+  # Токен обратного heartbeat от основного сервера (работает даже за anti-DDoS прокси)
+  heartbeat-token: "kolbidjon-hb-2026"
+  heartbeat-timeout-seconds: 14
+  # Сколько подряд успешных сигналов нужно, чтобы считать основной сервер полностью готовым
+  confirm-online-checks: 2
+  # Обратный отсчёт перед автовозвратом в секундах
+  return-countdown-seconds: 5
+  # Использовать ли Transfer Packet обратно на основной сервер (работает по прямому IP без anycast-фильтра)
+  auto-transfer-back: true
+  # Отключать ли PvP между игроками в паркур-лобби
+  disable-pvp: true
