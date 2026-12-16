@@ -90,6 +90,7 @@ public class UniqueMinigamesManager implements Listener {
 
     // --- 1. Gravity Swap ---
     private State gravState = State.IDLE;
+    private int gravToken = 0;
     private final List<UUID> gravPlayers = new ArrayList<>();
     private final Set<UUID> gravAlive = new HashSet<>();
     private final Map<UUID, Long> gravPulseCd = new HashMap<>();
@@ -101,11 +102,11 @@ public class UniqueMinigamesManager implements Listener {
 
     // --- 2. Gift Heist ---
     private State giftState = State.IDLE;
+    private int giftToken = 0;
     private World giftWorld;
     private final List<UUID> giftPlayers = new ArrayList<>();
     private final Map<UUID, Integer> giftScore = new HashMap<>();
-    private final Map<UUID, Integer> giftCarrying = new HashMap<>();
-    private final Map<Long, Integer> activeGifts = new HashMap<>(); // packedXZ -> points (1, 3, -1 cursed)
+    private final Map<Long, Integer> activeGifts = new HashMap<>(); // packedXZ -> points (1, 2, 3)
     private final Map<Long, Integer> activeGiftY = new HashMap<>(); // packedXZ -> surface Y
     private final Map<Location, org.bukkit.block.data.BlockData> collectedMapHeadsData = new HashMap<>();
     private final Map<Location, PlayerProfile> collectedMapHeadsProfile = new HashMap<>();
@@ -115,6 +116,7 @@ public class UniqueMinigamesManager implements Listener {
 
     // --- 3. Glass Bridge Royale ---
     private State bridgeState = State.IDLE;
+    private int bridgeToken = 0;
     private final List<UUID> bridgePlayers = new ArrayList<>();
     private final Set<UUID> bridgeAlive = new HashSet<>();
     private final Map<UUID, Long> bridgeShoveCd = new HashMap<>();
@@ -122,6 +124,18 @@ public class UniqueMinigamesManager implements Listener {
     private int bridgeCountdown = 0;
     private int bridgeEventTimer = 12;
     private BukkitTask bridgeTask;
+
+    // --- 4. Hide & Seek (Прятки в Зимнем городе world_gifts) ---
+    private State hideState = State.IDLE;
+    private int hideToken = 0;
+    private final List<UUID> hidePlayers = new ArrayList<>();
+    private final Set<UUID> hideHiders = new HashSet<>();
+    private final Set<UUID> hideSeekers = new HashSet<>();
+    private final Map<UUID, Long> hideTauntCd = new HashMap<>();
+    private int hideCountdown = 0;
+    private int hidePhaseSec = 0; // >0 = фаза пряток (25с), <=0 = фаза поиска
+    private int hideTimeLeft = 150;
+    private BukkitTask hideTask;
 
     private static final String[] SOVIET_FALL_MEMES = {
             "§c☠ %s §7провалился! §e«Шеф, всё пропало! Гипс снимают, клиент уезжает!»",
@@ -175,23 +189,49 @@ public class UniqueMinigamesManager implements Listener {
         return (row >= 0 && row < 16) ? row : -1;
     }
 
+    public static Vector safeKnockbackVector(double fromX, double fromY, double fromZ,
+                                             double toX, double toY, double toZ, double mult) {
+        double dx = toX - fromX;
+        double dz = toZ - fromZ;
+        double lenSq = dx * dx + dz * dz;
+        if (lenSq < 1e-4) {
+            return new Vector(0.0, 0.55, 0.0);
+        }
+        double inv = mult / Math.sqrt(lenSq);
+        return new Vector(dx * inv, 0.55, dz * inv);
+    }
+
+    public static int computeInitialSeekerCount(int playerCount) {
+        if (playerCount <= 0) return 0;
+        return playerCount >= 6 ? 2 : 1;
+    }
+
+    public static String formatRadarHint(double distance) {
+        if (distance <= 8.0) return "§c🔥 ОЧЕНЬ ГОРЯЧО!";
+        if (distance <= 18.0) return "§6☀ Горячо";
+        if (distance <= 35.0) return "§e🌤 Тепло";
+        return "§b❄ Холодно";
+    }
+
     // --- Проверки участия ---
 
     public boolean isInActiveMatch(UUID id) {
         return (gravState == State.ACTIVE && gravAlive.contains(id))
                 || (giftState == State.ACTIVE && giftPlayers.contains(id))
-                || (bridgeState == State.ACTIVE && bridgeAlive.contains(id));
+                || (bridgeState == State.ACTIVE && bridgeAlive.contains(id))
+                || (hideState == State.ACTIVE && hidePlayers.contains(id));
     }
 
     public boolean isPvpAllowed(UUID id) {
         return (gravState == State.ACTIVE && gravAlive.contains(id))
-                || (giftState == State.ACTIVE && giftPlayers.contains(id))
-                || (bridgeState == State.ACTIVE && bridgeAlive.contains(id));
+                || (bridgeState == State.ACTIVE && bridgeAlive.contains(id))
+                || (hideState == State.ACTIVE && hidePhaseSec <= 0 && hidePlayers.contains(id));
     }
 
     public int getGravityCount() { return gravPlayers.size(); }
     public int getGiftCount() { return giftPlayers.size(); }
     public int getBridgeCount() { return bridgePlayers.size(); }
+    public int getHideSeekCount() { return hidePlayers.size(); }
 
     public void leaveAll(Player p) {
         UUID id = p.getUniqueId();
@@ -202,13 +242,19 @@ public class UniqueMinigamesManager implements Listener {
         }
         if (giftPlayers.remove(id)) {
             giftScore.remove(id);
-            giftCarrying.remove(id);
             if (giftPlayers.isEmpty()) stopGift();
         }
         if (bridgePlayers.remove(id)) {
             bridgeAlive.remove(id);
             if (bridgePlayers.isEmpty()) stopBridge();
             else if (bridgeState == State.ACTIVE) checkBridgeEnd();
+        }
+        if (hidePlayers.remove(id)) {
+            hideHiders.remove(id);
+            hideSeekers.remove(id);
+            hideTauntCd.remove(id);
+            if (hidePlayers.isEmpty()) stopHideSeek();
+            else if (hideState == State.ACTIVE) checkHideSeekEnd();
         }
     }
 
@@ -222,6 +268,13 @@ public class UniqueMinigamesManager implements Listener {
         World w = hub.getOrCreateArenaWorld();
         if (gravState == State.IDLE) buildGravityArena(w, false);
         if (!gravPlayers.contains(p.getUniqueId())) gravPlayers.add(p.getUniqueId());
+        if (gravState == State.ACTIVE || gravState == State.ENDING) {
+            hub.resetPlayerClean(p, GameMode.SPECTATOR);
+            p.teleport(new Location(w, GRAV_OX + 0.5, GRAV_Y + 9.0, GRAV_OZ + 0.5));
+            p.sendMessage("§b🌌 Раунд Грави-Шторма уже идёт! Вы наблюдаете — в следующем раунде сыграете автоматически. Меню: §f/games");
+            updateGravityScoreboards();
+            return;
+        }
         hub.resetPlayerClean(p, GameMode.ADVENTURE);
         p.teleport(new Location(w, GRAV_OX + 0.5, GRAV_Y + 1.5, GRAV_OZ + 0.5));
         giveLobbyItems(p, "gravity");
@@ -356,7 +409,7 @@ public class UniqueMinigamesManager implements Listener {
                     if (p != null) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 2));
                 }
             }
-            case ICE_FLOOR -> buildGravityArena(w, true);
+            case ICE_FLOOR -> turnExistingGravityFloorToIce(w);
             case METEOR_SHOWER -> {
                 for (int i = 0; i < 6; i++) {
                     int mx = GRAV_OX + rnd.nextInt(25) - 12;
@@ -393,16 +446,21 @@ public class UniqueMinigamesManager implements Listener {
         if (gravState != State.ACTIVE) return;
         if ((gravPlayers.size() == 1 && gravAlive.isEmpty()) || (gravPlayers.size() > 1 && gravAlive.size() <= 1)) {
             gravState = State.ENDING;
+            final int token = ++gravToken;
             String winner = "Никто";
             if (gravAlive.size() == 1) {
                 Player wp = Bukkit.getPlayer(gravAlive.iterator().next());
                 if (wp != null) {
                     winner = wp.getName();
+                    hub.recordWin(wp);
+                    wp.sendTitle("§b§l🏆 ПОБЕДА!", "§eТы покорил Грави-Шторм!", 5, 60, 15);
+                    wp.playSound(wp.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
                     spawnFirework(wp.getLocation(), Color.AQUA, Color.PURPLE);
                 }
             }
             broadcast(gravPlayers, "§b§l🌌 Грави-Шторм завершён! Победитель: §e" + winner);
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (token != gravToken) return;
                 if (gravPlayers.isEmpty()) { stopGravity(); return; }
                 gravState = State.WAITING;
                 World w = hub.getOrCreateArenaWorld();
@@ -417,6 +475,22 @@ public class UniqueMinigamesManager implements Listener {
                 }
                 checkGravityStart();
             }, 80L);
+        }
+    }
+
+    private void turnExistingGravityFloorToIce(World w) {
+        for (int dx = -19; dx <= 19; dx++) {
+            for (int dz = -19; dz <= 19; dz++) {
+                for (int dy = 0; dy <= 2; dy++) {
+                    Block b = w.getBlockAt(GRAV_OX + dx, GRAV_Y + dy, GRAV_OZ + dz);
+                    Material m = b.getType();
+                    if (m == Material.QUARTZ_BLOCK) {
+                        b.setType(Material.BLUE_ICE, false);
+                    } else if (m == Material.AMETHYST_BLOCK) {
+                        b.setType(Material.PACKED_ICE, false);
+                    }
+                }
+            }
         }
     }
 
@@ -468,6 +542,7 @@ public class UniqueMinigamesManager implements Listener {
     }
 
     private void stopGravity() {
+        gravToken++;
         if (gravTask != null) { gravTask.cancel(); gravTask = null; }
         gravState = State.IDLE;
         gravAlive.clear();
@@ -513,11 +588,22 @@ public class UniqueMinigamesManager implements Listener {
         hub.setPlayerMode(p.getUniqueId(), MinigamesManager.Mode.GIFT_HEIST);
         World w = getOrCreateGiftWorld();
         if (!giftPlayers.contains(p.getUniqueId())) giftPlayers.add(p.getUniqueId());
+        if (giftState == State.ACTIVE) {
+            giftScore.putIfAbsent(p.getUniqueId(), 0);
+            hub.resetPlayerClean(p, GameMode.ADVENTURE);
+            p.teleport(getGiftSafeSpawn(w));
+            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Math.max(40, giftTimeLeft * 20), 0, true, false));
+            p.sendMessage("§c§l🎁 Охота за Подарками уже идёт! §fПодключайтесь — ищите подарки и жмите §eПКМ§f!");
+            updateGiftScoreboards();
+            return;
+        }
         hub.resetPlayerClean(p, GameMode.ADVENTURE);
         p.teleport(getGiftSafeSpawn(w));
-        giveLobbyItems(p, "gifts");
+        if (giftState != State.ENDING) {
+            giveLobbyItems(p, "gifts");
+        }
         updateGiftScoreboards();
-        p.sendMessage("§c§l🎁 Охота за Подарками §8| §fИщи по зимнему городу новогодние подарки и тыкай по ним §eПКМ§f, чтобы набирать очки!");
+        p.sendMessage("§c§l🎁 Охота за Подарками §8| §fИщи по Зимнему городу новогодние подарки и жми по ним §eПКМ§f за 90 сек!");
         if (giftState == State.IDLE) {
             giftState = State.WAITING;
             giftTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickGift, 20L, 20L);
@@ -589,7 +675,6 @@ public class UniqueMinigamesManager implements Listener {
         giftState = State.ACTIVE;
         giftTimeLeft = 90;
         giftScore.clear();
-        giftCarrying.clear();
         World w = getOrCreateGiftWorld();
         clearGifts(w);
         for (int i = 0; i < 24; i++) spawnRandomGift(w);
@@ -599,7 +684,6 @@ public class UniqueMinigamesManager implements Listener {
             Player p = Bukkit.getPlayer(id);
             if (p == null) continue;
             giftScore.put(id, 0);
-            giftCarrying.put(id, 0);
             hub.resetPlayerClean(p, GameMode.ADVENTURE);
             p.teleport(sp);
             p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 95, 0, true, false));
@@ -707,7 +791,9 @@ public class UniqueMinigamesManager implements Listener {
     }
 
     private void finishGiftMatch() {
+        if (giftState == State.ENDING) return;
         giftState = State.ENDING;
+        final int token = ++giftToken;
         UUID bestId = null;
         int bestScore = -1;
         for (Map.Entry<UUID, Integer> e : giftScore.entrySet()) {
@@ -715,9 +801,15 @@ public class UniqueMinigamesManager implements Listener {
         }
         Player wp = bestId != null ? Bukkit.getPlayer(bestId) : null;
         String wName = wp != null ? wp.getName() : "Никто";
-        if (wp != null) spawnFirework(wp.getLocation(), Color.RED, Color.LIME);
-        broadcast(giftPlayers, "§c§l🎁 Охота за Подарками завершена! Победитель: §e" + wName + " §f(" + bestScore + " подарков)!");
+        if (wp != null && bestScore > 0) {
+            hub.recordWin(wp);
+            wp.sendTitle("§6§l🏆 ПОБЕДА!", "§eТы собрал больше всех подарков (" + bestScore + ")!", 5, 60, 15);
+            wp.playSound(wp.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+            spawnFirework(wp.getLocation(), Color.RED, Color.LIME);
+        }
+        broadcast(giftPlayers, "§c§l🎁 Охота за Подарками завершена! Победитель: §e" + wName + " §f(" + Math.max(0, bestScore) + " очков)!");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != giftToken) return;
             if (giftPlayers.isEmpty()) { stopGift(); return; }
             giftState = State.WAITING;
             World w = getOrCreateGiftWorld();
@@ -735,79 +827,12 @@ public class UniqueMinigamesManager implements Listener {
         }, 80L);
     }
 
-    private void buildGiftArena(World w) {
-        // Рельефная новогодняя деревня 41x41 с холмами, сугробами, 4 уютными домиками, фонарями и главной Ёлкой!
-        for (int dx = -20; dx <= 20; dx++) {
-            for (int dz = -20; dz <= 20; dz++) {
-                boolean wall = Math.abs(dx) == 20 || Math.abs(dz) == 20;
-                int h = wall ? 0 : giftTerrainOffset(dx, dz);
-                for (int dy = 0; dy <= 10; dy++) {
-                    Block b = w.getBlockAt(GIFT_OX + dx, GIFT_Y + dy, GIFT_OZ + dz);
-                    if (dy < h) {
-                        b.setType(Material.DIRT);
-                    } else if (dy == h) {
-                        boolean path = (Math.abs(dx) <= 1 || Math.abs(dz) <= 1) && Math.hypot(dx, dz) > 2.5;
-                        b.setType(path ? Material.PACKED_ICE : Material.SNOW_BLOCK);
-                    } else if (wall && dy <= 3) {
-                        b.setType(dy == 3 ? Material.SPRUCE_SLAB : Material.SPRUCE_LOG);
-                    } else {
-                        b.setType(Material.AIR);
-                    }
-                }
-            }
-        }
-        // 4 уютных деревянных домика по углам деревни
-        for (int[] c : new int[][]{{14, 14}, {-14, 14}, {14, -14}, {-14, -14}}) {
-            int hx = GIFT_OX + c[0], hz = GIFT_OZ + c[1];
-            int base = GIFT_Y + giftTerrainOffset(c[0], c[1]);
-            for (int dx = -2; dx <= 2; dx++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    for (int dy = 1; dy <= 3; dy++) {
-                        boolean edge = Math.abs(dx) == 2 || Math.abs(dz) == 2;
-                        boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
-                        if (corner) w.getBlockAt(hx + dx, base + dy, hz + dz).setType(Material.SPRUCE_LOG);
-                        else if (edge) w.getBlockAt(hx + dx, base + dy, hz + dz).setType(dy == 2 && (dx == 0 || dz == 0) ? Material.GLOWSTONE : Material.SPRUCE_PLANKS);
-                        else w.getBlockAt(hx + dx, base + dy, hz + dz).setType(Material.AIR);
-                    }
-                    // Снежная крыша
-                    int roofH = 4 + (2 - Math.max(Math.abs(dx), Math.abs(dz)));
-                    for (int ry = 4; ry <= roofH; ry++) {
-                        w.getBlockAt(hx + dx, base + ry, hz + dz).setType(ry == roofH ? Material.SNOW_BLOCK : Material.DARK_OAK_PLANKS);
-                    }
-                }
-            }
-        }
-        // Уличные фонари вдоль ледяных тропинок
-        for (int[] lp : new int[][]{{8, 2}, {-8, -2}, {2, 8}, {-2, -8}}) {
-            int ly = GIFT_Y + giftTerrainOffset(lp[0], lp[1]);
-            for (int dy = 1; dy <= 3; dy++) w.getBlockAt(GIFT_OX + lp[0], ly + dy, GIFT_OZ + lp[1]).setType(Material.SPRUCE_FENCE);
-            w.getBlockAt(GIFT_OX + lp[0], ly + 4, GIFT_OZ + lp[1]).setType(Material.LANTERN);
-        }
-        // Центральная нарядная Новогодняя Ёлка (точка сдачи подарков)
-        Material[] ornaments = {Material.RED_WOOL, Material.GOLD_BLOCK, Material.LIGHT_BLUE_WOOL};
-        for (int y = 1; y <= 8; y++) w.getBlockAt(GIFT_OX, GIFT_Y + y, GIFT_OZ).setType(Material.SPRUCE_LOG);
-        for (int y = 2; y <= 8; y++) {
-            int r = Math.max(0, 3 - (y - 2) / 2);
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    if (Math.abs(dx) + Math.abs(dz) <= r + 1 && !(dx == 0 && dz == 0)) {
-                        boolean orn = ((dx + dz + y) & 3) == 0;
-                        w.getBlockAt(GIFT_OX + dx, GIFT_Y + y, GIFT_OZ + dz).setType(orn ? ornaments[Math.abs(dx + y) % ornaments.length] : Material.SPRUCE_LEAVES);
-                    }
-                }
-            }
-        }
-        w.getBlockAt(GIFT_OX, GIFT_Y + 9, GIFT_OZ).setType(Material.GLOWSTONE);
-        // Золотой круг сдачи
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                if (Math.hypot(dx, dz) <= 2.4) w.getBlockAt(GIFT_OX + dx, GIFT_Y, GIFT_OZ + dz).setType(Material.GOLD_BLOCK);
-            }
-        }
-    }
-
     private void stopGift() {
+        giftToken++;
         if (giftTask != null) { giftTask.cancel(); giftTask = null; }
+        if (giftWorld != null) {
+            clearGifts(giftWorld);
+        }
         giftState = State.IDLE;
         activeGifts.clear();
     }
@@ -822,10 +847,17 @@ public class UniqueMinigamesManager implements Listener {
         World w = hub.getOrCreateArenaWorld();
         if (bridgeState == State.IDLE) buildGlassBridgeArena(w);
         if (!bridgePlayers.contains(p.getUniqueId())) bridgePlayers.add(p.getUniqueId());
+        if (bridgeState == State.ACTIVE || bridgeState == State.ENDING) {
+            hub.resetPlayerClean(p, GameMode.SPECTATOR);
+            p.teleport(new Location(w, BRIDGE_OX + 0.5, BRIDGE_Y + 9.0, BRIDGE_OZ + 16.0));
+            p.sendMessage("§b🧊 Раунд Хрустального Моста уже идёт! Вы наблюдаете — в следующем раунде сыграете автоматически. Меню: §f/games");
+            updateBridgeScoreboards();
+            return;
+        }
         hub.resetPlayerClean(p, GameMode.ADVENTURE);
         p.teleport(new Location(w, BRIDGE_OX + 0.5, BRIDGE_Y + 1.5, BRIDGE_OZ - 2.5, 0, 0));
         giveLobbyItems(p, "bridge");
-        p.sendMessage("§b§l🧊 Хрустальный Мост §8| §f16 рядов стекла! Используй Снежок-проверку и Толчок соседа, чтобы первым дойти до Трона!");
+        p.sendMessage("§b§l🧊 Хрустальный Мост §8| §f16 рядов стекла! Снежок-ОТК проверяет брак, Толчок сбивает соседа, Сгущёнка даёт супер-прыжок!");
         if (bridgeState == State.IDLE) {
             bridgeState = State.WAITING;
             bridgeTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBridge, 20L, 20L);
@@ -1005,16 +1037,21 @@ public class UniqueMinigamesManager implements Listener {
     }
 
     private void finishBridgeMatch(Player winner) {
+        if (bridgeState == State.ENDING) return;
         bridgeState = State.ENDING;
+        final int token = ++bridgeToken;
         String wName = winner != null ? winner.getName() : "Никто";
         if (winner != null) {
+            hub.recordWin(winner);
             spawnFirework(winner.getLocation(), Color.RED, Color.YELLOW);
+            winner.playSound(winner.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
             winner.sendTitle("§6§l★ ГЕРОЙ СОЦТРУДА! ★", "§e«Танцуют все! Путёвка в санаторий твоя!»", 5, 65, 15);
             broadcast(bridgePlayers, "§6§l★ ПОБЕДА! §e" + wName + " §fпокорил Хрустальный Мост! §7«Жить, как говорится, хорошо! А хорошо жить — ещё лучше!»");
         } else {
             broadcast(bridgePlayers, "§c★ Все сорвались! §7«Замуровали, демоны!» Новый забег через 4 сек...");
         }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != bridgeToken) return;
             if (bridgePlayers.isEmpty()) { stopBridge(); return; }
             bridgeState = State.WAITING;
             World w = hub.getOrCreateArenaWorld();
@@ -1032,9 +1069,281 @@ public class UniqueMinigamesManager implements Listener {
     }
 
     private void stopBridge() {
+        bridgeToken++;
         if (bridgeTask != null) { bridgeTask.cancel(); bridgeTask = null; }
         bridgeState = State.IDLE;
         bridgeAlive.clear();
+    }
+
+    // =========================================================================
+    // 4. 🕵 HIDE & SEEK (Прятки в Зимнем городе world_gifts)
+    // =========================================================================
+
+    public void joinHideSeek(Player p) {
+        hub.leaveCurrentMode(p);
+        hub.setPlayerMode(p.getUniqueId(), MinigamesManager.Mode.HIDE_SEEK);
+        World w = getOrCreateGiftWorld();
+        if (!hidePlayers.contains(p.getUniqueId())) hidePlayers.add(p.getUniqueId());
+        if (hideState == State.ACTIVE || hideState == State.ENDING) {
+            hub.resetPlayerClean(p, GameMode.SPECTATOR);
+            p.teleport(getGiftSafeSpawn(w).add(0, 12, 0));
+            p.sendMessage("§e🕵 Прятки уже идут! Вы наблюдаете — в следующем раунде сыграете автоматически. Меню: §f/games");
+            updateHideSeekScoreboards();
+            return;
+        }
+        hub.resetPlayerClean(p, GameMode.ADVENTURE);
+        p.teleport(getGiftSafeSpawn(w));
+        giveLobbyItems(p, "hideseek");
+        updateHideSeekScoreboards();
+        p.sendMessage("§e§l🕵 Прятки в Зимнем городе §8| §f25 сек на прятки, затем Искатель с Радар-Компасом ищет всех! Найденные помогают искать!");
+        if (hideState == State.IDLE) {
+            hideState = State.WAITING;
+            hideTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickHideSeek, 20L, 20L);
+        }
+        checkHideSeekStart();
+    }
+
+    public void forceStartHideSeek(Player p) {
+        if (!hidePlayers.contains(p.getUniqueId())) joinHideSeek(p);
+        if (hideState == State.WAITING || hideState == State.COUNTDOWN) {
+            hideState = State.COUNTDOWN;
+            hideCountdown = 3;
+            broadcast(hidePlayers, "§a⚡ " + p.getName() + " §fзапустил Прятки! Старт через §e3 сек§f!");
+        }
+    }
+
+    private void checkHideSeekStart() {
+        if (hideState != State.WAITING) return;
+        int min = hub.getLobbyConfig().getMinPlayers("hideseek");
+        if (LobbyConfig.canStart(hidePlayers.size(), min)) {
+            hideState = State.COUNTDOWN;
+            hideCountdown = 8;
+        }
+    }
+
+    private void tickHideSeek() {
+        if (hidePlayers.isEmpty()) { stopHideSeek(); return; }
+        if (hideState == State.WAITING) {
+            int min = hub.getLobbyConfig().getMinPlayers("hideseek");
+            if (LobbyConfig.canStart(hidePlayers.size(), min)) { checkHideSeekStart(); return; }
+            sendActionBar(hidePlayers, LobbyConfig.formatWaitingBar("🕵 Прятки", hidePlayers.size(), min));
+            updateHideSeekScoreboards();
+            return;
+        }
+        if (hideState == State.COUNTDOWN) {
+            hideCountdown--;
+            if (hideCountdown <= 0) startHideSeekMatch();
+            else {
+                sendActionBar(hidePlayers, "§e🕵 Старт Пряток через §f" + hideCountdown + " сек§e!");
+                updateHideSeekScoreboards();
+            }
+            return;
+        }
+        if (hideState == State.ACTIVE) {
+            if (hidePhaseSec > 0) {
+                hidePhaseSec--;
+                if (hidePhaseSec == 0) {
+                    releaseSeekers();
+                } else {
+                    for (UUID id : hidePlayers) {
+                        Player pl = Bukkit.getPlayer(id);
+                        if (pl == null) continue;
+                        String msg = hideSeekers.contains(id)
+                                ? "§c🕵 Вы Искатель! Выход через §e" + hidePhaseSec + "с §7(пока все прячутся...)"
+                                : "§a🏃 Прячьтесь! Искатель выйдет через §e" + hidePhaseSec + "с§a!";
+                        pl.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(msg));
+                    }
+                }
+            } else {
+                hideTimeLeft--;
+                updateSeekerRadars();
+                if (hideTimeLeft <= 0) {
+                    finishHideSeekMatch(false);
+                    return;
+                }
+            }
+            updateHideSeekScoreboards();
+        }
+    }
+
+    private void startHideSeekMatch() {
+        hideState = State.ACTIVE;
+        hideHiders.clear();
+        hideSeekers.clear();
+        hideTauntCd.clear();
+        hidePhaseSec = 25;
+        hideTimeLeft = 150;
+
+        World w = getOrCreateGiftWorld();
+        Location sp = getGiftSafeSpawn(w);
+
+        List<UUID> shuffled = new ArrayList<>(hidePlayers);
+        Collections.shuffle(shuffled, rnd);
+        int seekerCount = shuffled.size() <= 1 ? 0 : computeInitialSeekerCount(shuffled.size());
+        for (int i = 0; i < shuffled.size(); i++) {
+            if (i < seekerCount) hideSeekers.add(shuffled.get(i));
+            else hideHiders.add(shuffled.get(i));
+        }
+
+        for (UUID id : hidePlayers) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null) continue;
+            hub.resetPlayerClean(p, GameMode.ADVENTURE);
+            p.teleport(sp);
+            if (hideSeekers.contains(id)) {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 20 * 26, 0, true, false));
+                p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 20 * 26, 10, true, false));
+                p.sendTitle("§c§l🕵 ВЫ ИСКАТЕЛЬ!", "§7Ждите 25с пока все спрячутся...", 5, 60, 10);
+                p.playSound(p.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.8f, 1.0f);
+            } else {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 25, 1, true, false));
+                p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 20 * 5, 0, true, false));
+                p.getInventory().setItem(0, makeItem(Material.FIREWORK_ROCKET, "§e🎆 Дразнилка (Салют)",
+                        "§7ПКМ — запустить салют-подсказку", "§aДаёт Скорость II на 5 сек (КД 15с)!"));
+                p.sendTitle("§a§l🏃 ПРЯЧЬСЯ!", "§fУ тебя 25 секунд! Спрячься в Зимнем городе!", 5, 50, 10);
+                p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.4f);
+            }
+        }
+        broadcast(hidePlayers, "§e§l🕵 Прятки начались! §aПрячущихся: §f" + hideHiders.size() + " §8| §cИскателей: §f" + hideSeekers.size());
+        updateHideSeekScoreboards();
+    }
+
+    private void releaseSeekers() {
+        for (UUID id : hideSeekers) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null) continue;
+            p.removePotionEffect(PotionEffectType.BLINDNESS);
+            p.removePotionEffect(PotionEffectType.SLOWNESS);
+            equipSeeker(p);
+            p.sendTitle("§c§l🔍 НАЧИНАЙ ПОИСК!", "§fРадар-компас укажет ближайшего игрока!", 5, 45, 10);
+            p.playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6f, 1.2f);
+        }
+        broadcast(hidePlayers, "§c§l🔍 Искатели вышли на охоту! §fПрячущимся нужно продержаться §e" + hideTimeLeft + " сек§f!");
+    }
+
+    private void equipSeeker(Player p) {
+        p.getInventory().clear();
+        p.getInventory().setItem(0, makeItem(Material.IRON_SWORD, "§c§l🔍 Меч Искателя", "§7Ударь прячущегося, чтобы поймать его!"));
+        p.getInventory().setItem(1, makeItem(Material.COMPASS, "§b🧭 Радар-Компас", "§7Указывает на ближайшего прячущегося"));
+        p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 200, 0, true, false));
+    }
+
+    private void updateSeekerRadars() {
+        List<Player> aliveHiders = new ArrayList<>();
+        for (UUID hid : hideHiders) {
+            Player hp = Bukkit.getPlayer(hid);
+            if (hp != null) aliveHiders.add(hp);
+        }
+        for (UUID sid : hideSeekers) {
+            Player sp = Bukkit.getPlayer(sid);
+            if (sp == null) continue;
+            Player nearest = null;
+            double bestDist = Double.MAX_VALUE;
+            for (Player hp : aliveHiders) {
+                if (!hp.getWorld().equals(sp.getWorld())) continue;
+                double d = hp.getLocation().distance(sp.getLocation());
+                if (d < bestDist) { bestDist = d; nearest = hp; }
+            }
+            if (nearest != null) {
+                sp.setCompassTarget(nearest.getLocation());
+                sp.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(
+                        "§b🧭 Радар: " + formatRadarHint(bestDist) + " §8(" + (int) bestDist + "м) §8| §aПрячутся: §f" + aliveHiders.size()));
+            }
+        }
+        for (Player hp : aliveHiders) {
+            hp.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(
+                    "§a🕵 Ты прячешься! §8| §eОсталось: §f" + hideTimeLeft + "с §8| §cИскателей: §f" + hideSeekers.size()));
+        }
+    }
+
+    private void updateHideSeekScoreboards() {
+        for (UUID id : hidePlayers) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null) continue;
+            List<String> lines = new ArrayList<>();
+            lines.add("§8§m------------------");
+            if (hideState == State.ACTIVE) {
+                lines.add("§fРоль: " + (hideSeekers.contains(id) ? "§c🕵 Искатель" : "§a🏃 Прячущийся"));
+                if (hidePhaseSec > 0) {
+                    lines.add("§fПрятки: §e" + hidePhaseSec + "с");
+                } else {
+                    lines.add("§fОсталось: §e" + hideTimeLeft + "с");
+                }
+                lines.add("§fСпрятались: §a" + hideHiders.size());
+                lines.add("§fИщут: §c" + hideSeekers.size());
+            } else {
+                lines.add("§fСтатус: §eОжидание");
+                lines.add("§fИгроков: §a" + hidePlayers.size() + "§7/§f" + hub.getLobbyConfig().getMinPlayers("hideseek"));
+                lines.add("§7Карта: §bЗимний город");
+            }
+            lines.add("§8§m------------------");
+            GameScoreboardManager.show(p, "§e§l🕵 ПРЯТКИ", lines);
+        }
+    }
+
+    private void checkHideSeekEnd() {
+        if (hideState != State.ACTIVE) return;
+        if (hideHiders.isEmpty()) {
+            finishHideSeekMatch(true);
+        } else if (hideSeekers.isEmpty() && hidePlayers.size() >= 2) {
+            finishHideSeekMatch(false);
+        }
+    }
+
+    private void finishHideSeekMatch(boolean seekersWon) {
+        if (hideState == State.ENDING) return;
+        hideState = State.ENDING;
+        final int token = ++hideToken;
+        if (seekersWon) {
+            broadcast(hidePlayers, "§c§l🏆 ИСКАТЕЛИ ПОБЕДИЛИ! §fВсе прячущиеся были найдены!");
+            for (UUID sid : hideSeekers) {
+                Player pl = Bukkit.getPlayer(sid);
+                if (pl != null) {
+                    hub.recordWin(pl);
+                    pl.sendTitle("§c§l🏆 ПОБЕДА ИСКАТЕЛЕЙ!", "§eВсе прячущиеся найдены!", 5, 65, 15);
+                    pl.playSound(pl.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+                    spawnFirework(pl.getLocation(), Color.RED, Color.ORANGE);
+                }
+            }
+        } else {
+            broadcast(hidePlayers, "§a§l🏆 ПРЯЧУЩИЕСЯ ПОБЕДИЛИ! §fВыжили: §e" + hideHiders.size() + " §fигроков!");
+            for (UUID hid : hideHiders) {
+                Player pl = Bukkit.getPlayer(hid);
+                if (pl != null) {
+                    hub.recordWin(pl);
+                    pl.sendTitle("§a§l🏆 ВЫ СПРЯТАЛИСЬ!", "§eИскатели не смогли вас найти!", 5, 65, 15);
+                    pl.playSound(pl.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+                    spawnFirework(pl.getLocation(), Color.LIME, Color.AQUA);
+                }
+            }
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != hideToken) return;
+            if (hidePlayers.isEmpty()) { stopHideSeek(); return; }
+            hideState = State.WAITING;
+            hideHiders.clear();
+            hideSeekers.clear();
+            World w = getOrCreateGiftWorld();
+            Location sp = getGiftSafeSpawn(w);
+            for (UUID id : hidePlayers) {
+                Player p = Bukkit.getPlayer(id);
+                if (p != null) {
+                    hub.resetPlayerClean(p, GameMode.ADVENTURE);
+                    p.teleport(sp);
+                    giveLobbyItems(p, "hideseek");
+                }
+            }
+            checkHideSeekStart();
+        }, 90L);
+    }
+
+    private void stopHideSeek() {
+        hideToken++;
+        if (hideTask != null) { hideTask.cancel(); hideTask = null; }
+        hideState = State.IDLE;
+        hideHiders.clear();
+        hideSeekers.clear();
+        hideTauntCd.clear();
     }
 
     // =========================================================================
@@ -1096,12 +1405,18 @@ public class UniqueMinigamesManager implements Listener {
         if (gravPlayers.contains(id) && (gravState == State.WAITING || gravState == State.COUNTDOWN)) gameKey = "gravity";
         else if (giftPlayers.contains(id) && (giftState == State.WAITING || giftState == State.COUNTDOWN)) gameKey = "gifts";
         else if (bridgePlayers.contains(id) && (bridgeState == State.WAITING || bridgeState == State.COUNTDOWN)) gameKey = "bridge";
+        else if (hidePlayers.contains(id) && (hideState == State.WAITING || hideState == State.COUNTDOWN)) gameKey = "hideseek";
 
         if (gameKey != null) {
             if (m == Material.COMPARATOR) {
                 event.setCancelled(true);
                 int next = hub.getLobbyConfig().cycleMinPlayers(gameKey);
-                List<UUID> list = gameKey.equals("gravity") ? gravPlayers : (gameKey.equals("gifts") ? giftPlayers : bridgePlayers);
+                List<UUID> list = switch (gameKey) {
+                    case "gravity" -> gravPlayers;
+                    case "gifts" -> giftPlayers;
+                    case "hideseek" -> hidePlayers;
+                    default -> bridgePlayers;
+                };
                 broadcast(list, "§b⚙ Минимум игроков для старта: §e" + next);
                 for (UUID pid : list) {
                     Player pl = Bukkit.getPlayer(pid);
@@ -1110,16 +1425,34 @@ public class UniqueMinigamesManager implements Listener {
                 p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
                 if (gameKey.equals("gravity")) checkGravityStart();
                 else if (gameKey.equals("gifts")) checkGiftStart();
+                else if (gameKey.equals("hideseek")) checkHideSeekStart();
                 else checkBridgeStart();
             } else if (m == Material.EMERALD) {
                 event.setCancelled(true);
                 if (gameKey.equals("gravity")) forceStartGravity(p);
                 else if (gameKey.equals("gifts")) forceStartGiftHeist(p);
+                else if (gameKey.equals("hideseek")) forceStartHideSeek(p);
                 else forceStartGlassBridge(p);
             } else if (m == Material.COMPASS) {
                 event.setCancelled(true);
                 hub.openGamesMenu(p);
             }
+            return;
+        }
+
+        // Дразнилка-фейерверк у Прячущихся в Hide & Seek
+        if (hideState == State.ACTIVE && hideHiders.contains(id) && m == Material.FIREWORK_ROCKET
+                && (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
+            event.setCancelled(true);
+            long now = System.currentTimeMillis();
+            if (now - hideTauntCd.getOrDefault(id, 0L) < 15_000L) {
+                p.sendMessage("§7Дразнилка перезаряжается...");
+                return;
+            }
+            hideTauntCd.put(id, now);
+            spawnFirework(p.getLocation().add(0, 1.5, 0), Color.YELLOW, Color.AQUA);
+            p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1, true, false));
+            broadcast(hidePlayers, "§e🎆 Кто-то из прячущихся запустил салют-дразнилку!");
             return;
         }
 
@@ -1133,11 +1466,15 @@ public class UniqueMinigamesManager implements Listener {
                 double mult = gravCurrentEvent == GravityEvent.TURBO_KB ? 2.0 : 1.25;
                 p.getWorld().spawnParticle(Particle.SONIC_BOOM, p.getLocation().add(0, 1, 0), 1);
                 p.playSound(p.getLocation(), Sound.ENTITY_WARDEN_SONIC_BOOM, 0.5f, 1.6f);
+                Location ploc = p.getLocation();
                 for (UUID otherId : gravAlive) {
                     if (otherId.equals(id)) continue;
                     Player other = Bukkit.getPlayer(otherId);
-                    if (other != null && other.getLocation().distanceSquared(p.getLocation()) <= 36.0) {
-                        Vector kb = other.getLocation().toVector().subtract(p.getLocation().toVector()).normalize().multiply(mult).setY(0.55);
+                    if (other != null && other.getWorld().equals(ploc.getWorld())
+                            && other.getLocation().distanceSquared(ploc) <= 36.0) {
+                        Location oloc = other.getLocation();
+                        Vector kb = safeKnockbackVector(ploc.getX(), ploc.getY(), ploc.getZ(),
+                                oloc.getX(), oloc.getY(), oloc.getZ(), mult);
                         other.setVelocity(kb);
                     }
                 }
@@ -1245,8 +1582,7 @@ public class UniqueMinigamesManager implements Listener {
         if (bridgeState != State.ACTIVE || !bridgeAlive.contains(p.getUniqueId())) return;
         Block hit = event.getHitBlock();
         if (hit == null || hit.getType() != Material.LIGHT_BLUE_STAINED_GLASS) return;
-        int relZ = hit.getZ() - (BRIDGE_OZ + 2);
-        int row = relZ / 3;
+        int row = glassBridgeRow(hit.getZ());
         if (row >= 0 && row < bridgeLeftSafe.length) {
             boolean isLeft = hit.getX() < BRIDGE_OX;
             if (isLeft != bridgeLeftSafe[row]) {
@@ -1260,18 +1596,23 @@ public class UniqueMinigamesManager implements Listener {
     }
 
     @EventHandler
-    public void onGiftHit(EntityDamageByEntityEvent event) {
-        if (giftState != State.ACTIVE) return;
+    public void onHideSeekTag(EntityDamageByEntityEvent event) {
+        if (hideState != State.ACTIVE || hidePhaseSec > 0) return;
         if (!(event.getEntity() instanceof Player victim) || !(event.getDamager() instanceof Player attacker)) return;
-        if (!giftPlayers.contains(victim.getUniqueId()) || !giftPlayers.contains(attacker.getUniqueId())) return;
-        event.setDamage(0.01);
-        int carry = giftCarrying.getOrDefault(victim.getUniqueId(), 0);
-        if (carry > 0) {
-            giftCarrying.put(victim.getUniqueId(), carry - 1);
-            int attCarry = Math.min(5, giftCarrying.getOrDefault(attacker.getUniqueId(), 0) + 1);
-            giftCarrying.put(attacker.getUniqueId(), attCarry);
-            attacker.playSound(attacker.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.4f);
-            victim.sendMessage("§c🎁 " + attacker.getName() + " §fвыбил у тебя 1 подарок!");
+        UUID vid = victim.getUniqueId();
+        UUID aid = attacker.getUniqueId();
+        if (!hidePlayers.contains(vid) || !hidePlayers.contains(aid)) return;
+        event.setCancelled(true);
+        if (hideSeekers.contains(aid) && hideHiders.remove(vid)) {
+            hideSeekers.add(vid);
+            equipSeeker(victim);
+            victim.sendTitle("§c§l🕵 ТЕБЯ НАШЛИ!", "§eТеперь ты Искатель — помогай искать!", 5, 50, 10);
+            victim.playSound(victim.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.5f, 1.5f);
+            attacker.playSound(attacker.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.4f);
+            broadcast(hidePlayers, "§c🕵 §e" + attacker.getName() + " §fнашёл §a" + victim.getName()
+                    + "§f! §7(Прячутся: §a" + hideHiders.size() + "§7)");
+            updateHideSeekScoreboards();
+            checkHideSeekEnd();
         }
     }
 
@@ -1342,13 +1683,8 @@ public class UniqueMinigamesManager implements Listener {
                 event.setDamage(0.01);
                 p.setHealth(20.0);
             }
-        } else if (giftPlayers.contains(id)) {
-            if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
-                event.setCancelled(true);
-            } else {
-                event.setDamage(0.01);
-                p.setHealth(20.0);
-            }
+        } else if (giftPlayers.contains(id) || hidePlayers.contains(id)) {
+            event.setCancelled(true);
         }
     }
 

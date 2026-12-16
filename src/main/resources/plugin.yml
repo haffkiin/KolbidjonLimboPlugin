@@ -1,8 +1,8 @@
 name: KolbidjonLimboPlugin
-version: 3.0.0
+version: 3.1.0
 main: com.novisvet.limbo.KolbidjonLimboPlugin
 api-version: '1.21'
-description: "Лимбо-хаб с мини-играми (SkyWars CubeCraft, TNT Run, Sumo, Mace FFA, Spleef, Паркур-Пирамида) и автовозвратом на основной сервер."
+description: "Лимбо-хаб с 12 мини-играми (SkyWars 5 карт, BedWars 3 темы, Прятки, Охота за Подарками, Паркур-Пирамида, Печенька, Хрустальный Мост, TNT Run, Spleef, Грави-Шторм, Sumo, Mace FFA) и автовозвратом на основной сервер."
 commands:
   back:
     description: Вернуться на основной сервер
@@ -17,12 +17,12 @@ commands:
     usage: /games
     aliases: [play, menu, игры, режимы, hub]
   skywars:
-    description: Зайти в SkyWars (CubeCraft-стиль) или ускорить старт (/sw start)
-    usage: /skywars [sakura|volcano|start]
+    description: Зайти в SkyWars (5 скачанных карт) или ускорить старт (/sw start)
+    usage: /skywars [oriental|bones|spire|classic|mario|random|start]
     aliases: [sw, скайварс]
   bedwars:
-    description: Зайти в BedWars (4 команды) или ускорить старт (/bw start)
-    usage: /bedwars [start]
+    description: Зайти в BedWars (4 команды, 3 темы) или ускорить старт (/bw start)
+    usage: /bedwars [winter|castle|magma|start]
     aliases: [bw, бедварс]
   tntrun:
     description: Зайти в TNT Run
@@ -60,9 +60,13 @@ commands:
     usage: /gifts [start]
     aliases: [подарки, gift]
   bridge:
-    description: Хрустальный Мост — 16 рядов стекла, Снежок-проверка и Толчок соседа!
+    description: Хрустальный Мост — 16 рядов стекла, Снежок-ОТК, Толчок и Сгущёнка!
     usage: /bridge [start]
     aliases: [мост, glass]
+  hideseek:
+    description: Прятки в Зимнем городе — 25с на прятки, Радар-Компас, дразнилки и заражение!
+    usage: /hideseek [start]
+    aliases: [hs, прятки, hide]
   limborestart:
     description: Мягкий рестарт лимбо с переносом всех игроков обратно на сервер выживания
     usage: /limborestart

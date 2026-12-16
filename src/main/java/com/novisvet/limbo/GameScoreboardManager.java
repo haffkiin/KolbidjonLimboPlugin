@@ -49,16 +49,27 @@ public final class GameScoreboardManager {
         if (p == null || !p.isOnline()) return;
         ScoreboardManager mgr = Bukkit.getScoreboardManager();
         if (mgr == null) return;
-        Scoreboard sb = mgr.getNewScoreboard();
-        Objective obj = sb.registerNewObjective("limbo_game", Criteria.DUMMY, title);
-        obj.setDisplaySlot(DisplaySlot.SIDEBAR);
+        Scoreboard sb = p.getScoreboard();
+        Objective obj = (sb != null && sb != mgr.getMainScoreboard()) ? sb.getObjective("limbo_game") : null;
+        if (obj == null) {
+            sb = mgr.getNewScoreboard();
+            obj = sb.registerNewObjective("limbo_game", Criteria.DUMMY, title);
+            obj.setDisplaySlot(DisplaySlot.SIDEBAR);
+            p.setScoreboard(sb);
+        } else {
+            if (!title.equals(obj.getDisplayName())) {
+                obj.setDisplayName(title);
+            }
+            for (String entry : new ArrayList<>(sb.getEntries())) {
+                sb.resetScores(entry);
+            }
+        }
 
         List<String> prepared = prepareUniqueLines(lines);
         int score = prepared.size();
         for (String line : prepared) {
             obj.getScore(line).setScore(score--);
         }
-        p.setScoreboard(sb);
     }
 
     public static void restoreParkourScoreboard(Player p) {

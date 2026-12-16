@@ -86,14 +86,16 @@ public class BedWarsManager implements Listener {
         }
     }
 
-    private enum BwState { IDLE, COUNTDOWN, ACTIVE }
+    private enum BwState { IDLE, COUNTDOWN, ACTIVE, ENDING }
     private enum ArmorTier { LEATHER, CHAINMAIL, IRON, DIAMOND }
 
     private final KolbidjonLimboPlugin plugin;
     private final MinigamesManager hub;
 
     private BwState state = BwState.IDLE;
+    private BedWarsArenaBuilder.BedWarsTheme currentTheme = BedWarsArenaBuilder.BedWarsTheme.WINTER_VILLAGE;
     private BedWarsArenaBuilder.BedWarsLayout layout;
+    private int matchToken = 0;
     private final List<UUID> participants = new ArrayList<>();
     private final Map<UUID, BwTeam> playerTeams = new HashMap<>();
     private final Set<UUID> alivePlayers = new HashSet<>();
@@ -112,6 +114,8 @@ public class BedWarsManager implements Listener {
 
     private final Set<Long> playerPlacedBlocks = new HashSet<>();
     private final Map<UUID, Long> fireballCooldown = new HashMap<>();
+    private final Map<UUID, UUID> lastDamager = new HashMap<>();
+    private final Map<UUID, Long> lastDamagedAtMs = new HashMap<>();
 
     private int countdown = 0;
     private int halfSecondTicks = 0;
@@ -192,6 +196,46 @@ public class BedWarsManager implements Listener {
         return targetOrdinal > currentOrdinal;
     }
 
+    public static boolean canBreakBlockInMatch(boolean isPlayerPlaced, boolean isEnemyBed) {
+        return isPlayerPlaced || isEnemyBed;
+    }
+
+    public static BedWarsArenaBuilder.BedWarsTheme parseTheme(String arg) {
+        if (arg == null || arg.isBlank()) return BedWarsArenaBuilder.BedWarsTheme.WINTER_VILLAGE;
+        String low = arg.trim().toLowerCase(java.util.Locale.ROOT);
+        if (low.startsWith("c") || low.startsWith("s") || low.contains("зам") || low.contains("неб")) {
+            return BedWarsArenaBuilder.BedWarsTheme.SKY_CASTLES;
+        }
+        if (low.startsWith("m") || low.startsWith("v") || low.contains("вулк") || low.contains("баст")) {
+            return BedWarsArenaBuilder.BedWarsTheme.MAGMA_BASTIONS;
+        }
+        return BedWarsArenaBuilder.BedWarsTheme.WINTER_VILLAGE;
+    }
+
+    public BedWarsArenaBuilder.BedWarsTheme getCurrentTheme() {
+        return currentTheme;
+    }
+
+    public boolean isBedAlive(BwTeam team) {
+        return Boolean.TRUE.equals(bedAlive.get(team));
+    }
+
+    public boolean isTeamInMatch(BwTeam team) {
+        return playerTeams.containsValue(team);
+    }
+
+    public int getTeamAliveCount(BwTeam team) {
+        int cnt = 0;
+        for (UUID id : alivePlayers) {
+            if (playerTeams.get(id) == team) cnt++;
+        }
+        return cnt;
+    }
+
+    public boolean isMatchActive() {
+        return state == BwState.ACTIVE;
+    }
+
     public static boolean isBreakableMapBlock(String materialName) {
         if (materialName == null) return false;
         return !materialName.equals("CHEST")
@@ -226,12 +270,16 @@ public class BedWarsManager implements Listener {
     // ==================== Join / Lifecycle ====================
 
     public void joinBedWars(Player p) {
+        joinBedWars(p, null);
+    }
+
+    public void joinBedWars(Player p, BedWarsArenaBuilder.BedWarsTheme requestedTheme) {
         World w = hub.getOrCreateArenaWorldPublic();
         if (w == null) {
             p.sendMessage("§cНе удалось создать мир мини-игр.");
             return;
         }
-        if (state == BwState.ACTIVE) {
+        if (state == BwState.ACTIVE || state == BwState.ENDING) {
             hub.prepareJoinBedWars(p);
             p.setGameMode(GameMode.SPECTATOR);
             if (layout != null) p.teleport(layout.spectatorSpawn);
@@ -241,7 +289,10 @@ public class BedWarsManager implements Listener {
         hub.prepareJoinBedWars(p);
         if (state == BwState.IDLE) {
             resetMatchState();
-            layout = BedWarsArenaBuilder.buildArena(w);
+            if (requestedTheme != null) {
+                currentTheme = requestedTheme;
+            }
+            layout = BedWarsArenaBuilder.buildArena(w, currentTheme);
             state = BwState.COUNTDOWN;
             countdown = 15;
             startMainLoop();
@@ -266,7 +317,7 @@ public class BedWarsManager implements Listener {
         p.getInventory().setItem(4, icon(Material.LIME_DYE, "§a§lНачать BedWars сейчас!", "§7ПКМ — ускорить старт до 3 сек"));
         p.getInventory().setItem(8, icon(Material.RED_BED, "§cВыйти в меню (/games)", "§7ПКМ — выбор режимов"));
 
-        p.sendMessage("§c§l🛏 BedWars §8| §fВы в команде " + assigned.displayName + "§f! Старт через §e" + countdown
+        p.sendMessage("§c§l🛏 BedWars (" + currentTheme.displayName + "§c§l) §8| §fВы в команде " + assigned.displayName + "§f! Старт через §e" + countdown
                 + " сек §7(или §a/bw start§7).");
         broadcast("§c🛏 §f" + p.getName() + " §7присоединился к команде " + assigned.displayName
                 + " §8(" + participants.size() + "/8)");
@@ -656,9 +707,9 @@ public class BedWarsManager implements Listener {
             case 11 -> { if (takeCurrency(p, Material.IRON_INGOT, 24)) p.getInventory().addItem(new ItemStack(Material.END_STONE, 12)); }
             case 12 -> { if (takeCurrency(p, Material.GOLD_INGOT, 4)) p.getInventory().addItem(new ItemStack(Material.OAK_PLANKS, 16)); }
             case 13 -> { if (takeCurrency(p, Material.EMERALD, 4)) p.getInventory().addItem(new ItemStack(Material.OBSIDIAN, 4)); }
-            case 14 -> { if (takeCurrency(p, Material.IRON_INGOT, 10)) p.getInventory().addItem(maybeSharp(new ItemStack(Material.STONE_SWORD), sharp)); }
-            case 15 -> { if (takeCurrency(p, Material.GOLD_INGOT, 7)) p.getInventory().addItem(maybeSharp(new ItemStack(Material.IRON_SWORD), sharp)); }
-            case 16 -> { if (takeCurrency(p, Material.EMERALD, 4)) p.getInventory().addItem(maybeSharp(new ItemStack(Material.DIAMOND_SWORD), sharp)); }
+            case 14 -> { if (takeCurrency(p, Material.IRON_INGOT, 10)) replaceSwordInInventory(p, maybeSharp(new ItemStack(Material.STONE_SWORD), sharp)); }
+            case 15 -> { if (takeCurrency(p, Material.GOLD_INGOT, 7)) replaceSwordInInventory(p, maybeSharp(new ItemStack(Material.IRON_SWORD), sharp)); }
+            case 16 -> { if (takeCurrency(p, Material.EMERALD, 4)) replaceSwordInInventory(p, maybeSharp(new ItemStack(Material.DIAMOND_SWORD), sharp)); }
             case 19 -> tryBuyArmor(p, team, ArmorTier.CHAINMAIL, Material.IRON_INGOT, 40);
             case 20 -> tryBuyArmor(p, team, ArmorTier.IRON, Material.GOLD_INGOT, 12);
             case 21 -> tryBuyArmor(p, team, ArmorTier.DIAMOND, Material.EMERALD, 6);
@@ -789,7 +840,11 @@ public class BedWarsManager implements Listener {
             long now = System.currentTimeMillis();
             if (now - fireballCooldown.getOrDefault(p.getUniqueId(), 0L) < 500L) return;
             fireballCooldown.put(p.getUniqueId(), now);
-            it.setAmount(Math.max(0, it.getAmount() - 1));
+            if (it.getAmount() <= 1) {
+                p.getInventory().setItemInMainHand(null);
+            } else {
+                it.setAmount(it.getAmount() - 1);
+            }
             Fireball fb = p.launchProjectile(Fireball.class);
             fb.setYield(2.2f);
             fb.setIsIncendiary(false);
@@ -855,13 +910,15 @@ public class BedWarsManager implements Listener {
                 return;
             }
         }
-        // 2. Разрешаем ломать любые блоки арены (кроме сундуков и блоков генераторов)
+        // 2. Классическое правило BedWars: ломать можно только блоки, поставленные игроками!
         long key = packPos(b.getX(), b.getY(), b.getZ());
-        playerPlacedBlocks.remove(key);
-        if (!isBreakableMapBlock(b.getType().name())) {
+        boolean isPlaced = playerPlacedBlocks.contains(key);
+        if (!canBreakBlockInMatch(isPlaced, false)) {
             e.setCancelled(true);
-            p.sendMessage("§7Нельзя ломать сундуки и блоки генераторов!");
+            p.sendMessage("§7Ломать можно только блоки, поставленные игроками, и вражеские кровати!");
+            return;
         }
+        playerPlacedBlocks.remove(key);
     }
 
     private void tryBuyArmor(Player p, BwTeam team, ArmorTier target, Material currency, int cost) {
@@ -899,7 +956,8 @@ public class BedWarsManager implements Listener {
         Player p = e.getPlayer();
         if (state != BwState.ACTIVE || !alivePlayers.contains(p.getUniqueId()) || respawningPlayers.contains(p.getUniqueId())) return;
         if (e.getTo() != null && e.getTo().getY() < BedWarsArenaBuilder.VOID_Y) {
-            handlePlayerEliminationOrRespawn(p, "упал в бездну");
+            Player killer = resolveRecentAttacker(p.getUniqueId());
+            handlePlayerEliminationOrRespawn(p, killer != null ? "скинут в бездну игроком §e" + killer.getName() : "упал в бездну");
         }
     }
 
@@ -919,8 +977,13 @@ public class BedWarsManager implements Listener {
         Player attacker = null;
         if (e.getDamager() instanceof Player p) attacker = p;
         else if (e.getDamager() instanceof org.bukkit.entity.Projectile proj && proj.getShooter() instanceof Player p) attacker = p;
-        if (attacker != null && !isPvpAllowed(victim, attacker)) {
-            e.setCancelled(true);
+        if (attacker != null) {
+            if (!isPvpAllowed(victim, attacker)) {
+                e.setCancelled(true);
+            } else {
+                lastDamager.put(victim.getUniqueId(), attacker.getUniqueId());
+                lastDamagedAtMs.put(victim.getUniqueId(), System.currentTimeMillis());
+            }
         }
     }
 
@@ -929,8 +992,17 @@ public class BedWarsManager implements Listener {
         Player p = e.getEntity();
         if (!participants.contains(p.getUniqueId()) || state != BwState.ACTIVE) return;
         e.setCancelled(true);
-        Player killer = p.getKiller();
+        Player killer = p.getKiller() != null ? p.getKiller() : resolveRecentAttacker(p.getUniqueId());
         handlePlayerEliminationOrRespawn(p, killer != null ? "убит игроком §e" + killer.getName() : "погиб");
+    }
+
+    private Player resolveRecentAttacker(UUID victimId) {
+        UUID attackerId = lastDamager.get(victimId);
+        Long hitTime = lastDamagedAtMs.get(victimId);
+        if (attackerId == null || hitTime == null) return null;
+        if (!MinigamesManager.shouldCreditLastAttacker(System.currentTimeMillis(), hitTime, 8_000L)) return null;
+        Player attacker = Bukkit.getPlayer(attackerId);
+        return (attacker != null && !attacker.getUniqueId().equals(victimId)) ? attacker : null;
     }
 
     @EventHandler
@@ -993,29 +1065,40 @@ public class BedWarsManager implements Listener {
     }
 
     private void finishMatch(BwTeam winner) {
+        if (state == BwState.ENDING) return;
+        state = BwState.ENDING;
+        final int token = ++matchToken;
         String winText = winner != null ? winner.displayName : "§7Ничья";
-        broadcast("§6§l🏆 ПОБЕДА В BEDWARS: " + winText + "§6§l! §7(Возврат в Паркур через 6 сек)");
+        BedWarsArenaBuilder.BedWarsTheme[] allThemes = BedWarsArenaBuilder.BedWarsTheme.values();
+        BedWarsArenaBuilder.BedWarsTheme nextTheme = allThemes[(currentTheme.ordinal() + 1) % allThemes.length];
+        broadcast("§6§l🏆 ПОБЕДА В BEDWARS: " + winText + "§6§l! §7(Следующая карта: " + nextTheme.displayName + "§7 через 6 сек)");
         List<UUID> snapshot = new ArrayList<>(participants);
         for (UUID id : snapshot) {
             Player pl = Bukkit.getPlayer(id);
             if (pl == null) continue;
             if (winner != null && playerTeams.get(id) == winner) {
+                hub.recordWin(pl);
                 pl.sendTitle("§6§l🏆 ПОБЕДА!", winner.displayName + " §eпобедили в BedWars!", 5, 70, 15);
+                pl.playSound(pl.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
                 spawnFirework(pl.getLocation());
             } else {
                 pl.sendTitle("§eМатч завершён", "§7Победили: " + winText, 5, 60, 15);
             }
         }
-        resetMatchState();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != matchToken) return;
+            resetMatchState();
             for (UUID id : snapshot) {
                 Player pl = Bukkit.getPlayer(id);
-                if (pl != null) hub.joinParkour(pl, false);
+                if (pl != null && pl.isOnline() && hub.getPlayerMode(id) == MinigamesManager.Mode.BEDWARS) {
+                    joinBedWars(pl, nextTheme);
+                }
             }
         }, 120L);
     }
 
     private void resetMatchState() {
+        matchToken++;
         state = BwState.IDLE;
         countdown = 0;
         halfSecondTicks = 0;
@@ -1032,6 +1115,20 @@ public class BedWarsManager implements Listener {
         pickaxeTier.clear();
         axeTier.clear();
         playerPlacedBlocks.clear();
+        lastDamager.clear();
+        lastDamagedAtMs.clear();
+    }
+
+    private static void replaceSwordInInventory(Player p, ItemStack newSword) {
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) {
+            ItemStack it = inv.getItem(i);
+            if (it != null && it.getType() == Material.WOODEN_SWORD) {
+                inv.setItem(i, newSword);
+                return;
+            }
+        }
+        inv.addItem(newSword);
     }
 
     private static ItemStack createPickaxeForTier(int tier) {

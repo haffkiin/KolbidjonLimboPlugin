@@ -9,6 +9,7 @@ import org.bukkit.boss.BossBar;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
@@ -27,14 +28,17 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, CommandExecutor {
+public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
 
     private String mainHost;
     private int mainPort;
@@ -166,8 +170,11 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
         Bukkit.getPluginManager().registerEvents(bedWars, this);
         Bukkit.getPluginManager().registerEvents(cookieMilk, this);
         Bukkit.getPluginManager().registerEvents(uniqueGames, this);
-        for (String c : new String[]{"back", "stay", "games", "skywars", "bedwars", "tntrun", "sumo", "mace", "spleef", "parkour", "cp", "cookie", "gravity", "gifts", "bridge", "limborestart"}) {
-            if (getCommand(c) != null) getCommand(c).setExecutor(this);
+        for (String c : new String[]{"back", "stay", "games", "skywars", "bedwars", "tntrun", "sumo", "mace", "spleef", "parkour", "cp", "cookie", "gravity", "gifts", "bridge", "hideseek", "limborestart"}) {
+            if (getCommand(c) != null) {
+                getCommand(c).setExecutor(this);
+                getCommand(c).setTabCompleter(this);
+            }
         }
 
         // Резервный SLP-пинг (если основной сервер отвечает напрямую; иначе работает обратный heartbeat)
@@ -356,11 +363,11 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
         boolean recentlyOffline = (System.currentTimeMillis() - lastOfflineAtMs) < 90_000L;
         if (!mainOnline || recentlyOffline) {
             waitingForMain.add(id);
-            p.sendMessage("§6§l⚡ Лимбо-Хаб §8| §fОсновной сервер перезагружается — откройте §e/games §f(SkyWars, TNT Run, Sumo, Mace, Spleef, Паркур)!");
+            p.sendMessage("§6§l⚡ Лимбо-Хаб §8| §fОсновной сервер перезагружается — откройте §e/games §f(SkyWars, BedWars, Прятки, Паркур и др.)!");
             p.sendMessage("§7Команды: §e/games §7— мини-игры | §e/stay §7— пауза автовозврата | §a/back §7— на основной.");
         } else {
             waitingForMain.remove(id);
-            p.sendMessage("§6§l⚡ Лимбо-Хаб §8| §fОткройте §e/games §fдля SkyWars, TNT Run, Sumo, Mace и Spleef! Вернуться: §a/back");
+            p.sendMessage("§6§l⚡ Лимбо-Хаб §8| §fОткройте §e/games §f(12 режимов: SkyWars, BedWars, Прятки, Паркур и др.)! Вернуться: §a/back");
         }
         updateBossBar();
     }
@@ -459,16 +466,21 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
         if (cmd.equals("skywars")) {
             if (args.length > 0 && args[0].equalsIgnoreCase("start")) {
                 minigames.forceStartSkyWars(p);
-            } else if (args.length > 0 && args[0].toLowerCase(Locale.ROOT).startsWith("v")) {
-                minigames.joinSkyWars(p, ArenaBuilder.SkyWarsTheme.VOLCANO);
+            } else if (args.length > 0 && (args[0].equalsIgnoreCase("random") || args[0].equalsIgnoreCase("rnd"))) {
+                ArenaBuilder.SkyWarsTheme[] all = ArenaBuilder.SkyWarsTheme.values();
+                minigames.joinSkyWars(p, all[new java.util.Random().nextInt(all.length)]);
+            } else if (args.length > 0) {
+                minigames.joinSkyWars(p, MinigamesManager.parseSkyWarsTheme(args[0]));
             } else {
-                minigames.joinSkyWars(p, ArenaBuilder.SkyWarsTheme.SAKURA);
+                minigames.openSwMapMenu(p);
             }
             return true;
         }
         if (cmd.equals("bedwars")) {
             if (args.length > 0 && args[0].equalsIgnoreCase("start")) {
                 bedWars.forceStart(p);
+            } else if (args.length > 0) {
+                bedWars.joinBedWars(p, BedWarsManager.parseTheme(args[0]));
             } else {
                 bedWars.joinBedWars(p);
             }
@@ -527,6 +539,32 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
             else uniqueGames.joinGlassBridge(p);
             return true;
         }
+        if (cmd.equals("hideseek")) {
+            if (args.length > 0 && args[0].equalsIgnoreCase("start")) uniqueGames.forceStartHideSeek(p);
+            else uniqueGames.joinHideSeek(p);
+            return true;
+        }
         return false;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length != 1) return Collections.emptyList();
+        String cmd = command.getName().toLowerCase(Locale.ROOT);
+        String prefix = args[0].toLowerCase(Locale.ROOT);
+        List<String> opts = switch (cmd) {
+            case "skywars" -> List.of("oriental", "bones", "spire", "classic", "mario", "random", "start");
+            case "bedwars" -> List.of("winter", "castle", "magma", "start");
+            case "tntrun", "spleef", "cookie", "gravity", "gifts", "bridge", "hideseek" -> List.of("start");
+            case "parkour" -> List.of("reset");
+            case "cp" -> List.of("set", "reset");
+            case "back" -> List.of("force");
+            default -> Collections.emptyList();
+        };
+        List<String> out = new ArrayList<>();
+        for (String o : opts) {
+            if (o.startsWith(prefix)) out.add(o);
+        }
+        return out;
     }
 }

@@ -49,6 +49,45 @@ public class LimboAuditCheck {
         assertEquals(5, lines.size(), "All 5 scoreboard lines preserved");
         assertTrue(!lines.get(0).equals(lines.get(2)), "Duplicate divider lines must be made unique");
 
+        // 5. Safe join detection (recover players who logged out inside minigame worlds or spectator)
+        assertTrue(MinigamesManager.needsSafeJoinRecovery("world_sw_classic", false), "SkyWars world on join needs recovery");
+        assertTrue(MinigamesManager.needsSafeJoinRecovery("world_minigames", false), "Minigames world on join needs recovery");
+        assertTrue(MinigamesManager.needsSafeJoinRecovery("world_gifts", false), "Gifts world on join needs recovery");
+        assertTrue(MinigamesManager.needsSafeJoinRecovery("world_cookie", false), "Cookie world on join needs recovery");
+        assertTrue(MinigamesManager.needsSafeJoinRecovery("world_parkour", true), "Spectator in parkour on join needs recovery");
+        assertTrue(!MinigamesManager.needsSafeJoinRecovery("world_parkour", false), "Normal player in parkour needs no recovery");
+
+        // 6. SkyWars map theme parsing by command argument
+        assertEquals(ArenaBuilder.SkyWarsTheme.SAKURA, MinigamesManager.parseSkyWarsTheme("oriental"), "oriental -> SAKURA");
+        assertEquals(ArenaBuilder.SkyWarsTheme.VOLCANO, MinigamesManager.parseSkyWarsTheme("bones"), "bones -> VOLCANO");
+        assertEquals(ArenaBuilder.SkyWarsTheme.FROST_PALACE, MinigamesManager.parseSkyWarsTheme("spire"), "spire -> FROST_PALACE");
+        assertEquals(ArenaBuilder.SkyWarsTheme.SKY_GARDENS, MinigamesManager.parseSkyWarsTheme("classic"), "classic -> SKY_GARDENS");
+        assertEquals(ArenaBuilder.SkyWarsTheme.MARIO, MinigamesManager.parseSkyWarsTheme("mario"), "mario -> MARIO");
+
+        // 7. Gravity Pulse safe knockback vector (must never produce NaN when players stand at same point)
+        org.bukkit.util.Vector samePosKb = UniqueMinigamesManager.safeKnockbackVector(10.0, 90.0, 10.0, 10.0, 90.0, 10.0, 1.5);
+        assertTrue(Double.isFinite(samePosKb.getX()) && Double.isFinite(samePosKb.getY()) && Double.isFinite(samePosKb.getZ()),
+                "Same-position knockback must be finite");
+        org.bukkit.util.Vector normalKb = UniqueMinigamesManager.safeKnockbackVector(0.0, 90.0, 0.0, 3.0, 90.0, 4.0, 1.5);
+        assertTrue(normalKb.getX() > 0.5 && normalKb.getZ() > 0.8 && normalKb.getY() >= 0.5, "Normal knockback pushes away");
+
+        // 8. Hide & Seek (Прятки в Зимнем городе) pure logic
+        assertEquals(1, UniqueMinigamesManager.computeInitialSeekerCount(2), "2 players -> 1 seeker");
+        assertEquals(1, UniqueMinigamesManager.computeInitialSeekerCount(5), "5 players -> 1 seeker");
+        assertEquals(2, UniqueMinigamesManager.computeInitialSeekerCount(6), "6+ players -> 2 seekers");
+        assertEquals("§c🔥 ОЧЕНЬ ГОРЯЧО!", UniqueMinigamesManager.formatRadarHint(6.5), "Distance <= 8 is very hot");
+        assertEquals("§6☀ Горячо", UniqueMinigamesManager.formatRadarHint(15.0), "Distance <= 18 is hot");
+        assertEquals("§e🌤 Тепло", UniqueMinigamesManager.formatRadarHint(30.0), "Distance <= 35 is warm");
+        assertEquals("§b❄ Холодно", UniqueMinigamesManager.formatRadarHint(60.0), "Distance > 35 is cold");
+
+        // 9. BedWars block breaking protection & theme parsing
+        assertTrue(BedWarsManager.canBreakBlockInMatch(true, false), "Player-placed block breakable");
+        assertTrue(BedWarsManager.canBreakBlockInMatch(false, true), "Enemy bed breakable");
+        assertTrue(!BedWarsManager.canBreakBlockInMatch(false, false), "Native island blocks protected");
+        assertEquals(BedWarsArenaBuilder.BedWarsTheme.WINTER_VILLAGE, BedWarsManager.parseTheme("winter"), "winter -> WINTER_VILLAGE");
+        assertEquals(BedWarsArenaBuilder.BedWarsTheme.SKY_CASTLES, BedWarsManager.parseTheme("castle"), "castle -> SKY_CASTLES");
+        assertEquals(BedWarsArenaBuilder.BedWarsTheme.MAGMA_BASTIONS, BedWarsManager.parseTheme("magma"), "magma -> MAGMA_BASTIONS");
+
         System.out.println("LimboAuditCheck PASSED!");
     }
 }

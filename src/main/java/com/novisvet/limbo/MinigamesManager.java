@@ -36,6 +36,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -46,8 +49,10 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
@@ -83,7 +88,7 @@ public class MinigamesManager implements Listener {
 
     public enum Mode {
         PARKOUR, SKYWARS, BEDWARS, TNTRUN, SUMO, MACE_FFA, SPLEEF,
-        COOKIE_MILK, GRAVITY_SWAP, GIFT_HEIST, GLASS_BRIDGE
+        COOKIE_MILK, GRAVITY_SWAP, GIFT_HEIST, GLASS_BRIDGE, HIDE_SEEK
     }
 
     public enum MatchOutcome {
@@ -122,6 +127,7 @@ public class MinigamesManager implements Listener {
 
     // --- SkyWars state ---
     private RoundState swState = RoundState.IDLE;
+    private int swMatchToken = 0;
     private ArenaBuilder.SkyWarsTheme swTheme = ArenaBuilder.SkyWarsTheme.SAKURA;
     private ArenaBuilder.SkyWarsLayout swLayout;
     private final List<UUID> swParticipants = new ArrayList<>();
@@ -138,6 +144,7 @@ public class MinigamesManager implements Listener {
 
     // --- TNT Run state ---
     private RoundState tntState = RoundState.IDLE;
+    private int tntMatchToken = 0;
     private final List<UUID> tntParticipants = new ArrayList<>();
     private final Set<UUID> tntAlive = new HashSet<>();
     private final Set<Long> tntScheduledBlocks = new HashSet<>();
@@ -151,6 +158,7 @@ public class MinigamesManager implements Listener {
 
     // --- Spleef state ---
     private RoundState spleefState = RoundState.IDLE;
+    private int spleefMatchToken = 0;
     private final List<UUID> spleefParticipants = new ArrayList<>();
     private final Set<UUID> spleefAlive = new HashSet<>();
     private int spleefStartedCount = 0;
@@ -192,6 +200,10 @@ public class MinigamesManager implements Listener {
         playerMode.put(id, mode);
     }
 
+    public Mode getPlayerMode(UUID id) {
+        return playerMode.getOrDefault(id, Mode.PARKOUR);
+    }
+
     public void resetPlayerClean(Player p, GameMode gm) {
         resetPlayerStats(p);
         p.setGameMode(gm);
@@ -213,6 +225,12 @@ public class MinigamesManager implements Listener {
     private static class GamesMenuHolder implements InventoryHolder {
         @Override public Inventory getInventory() { return null; }
     }
+    private static class SwMapHolder implements InventoryHolder {
+        @Override public Inventory getInventory() { return null; }
+    }
+    private static class BwMapHolder implements InventoryHolder {
+        @Override public Inventory getInventory() { return null; }
+    }
     private static class SwVoteHolder implements InventoryHolder {
         @Override public Inventory getInventory() { return null; }
     }
@@ -230,7 +248,8 @@ public class MinigamesManager implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             UUID id = p.getUniqueId();
             Mode m = playerMode.getOrDefault(id, Mode.PARKOUR);
-            if (m == Mode.PARKOUR || m == Mode.COOKIE_MILK || m == Mode.GRAVITY_SWAP || m == Mode.GIFT_HEIST || m == Mode.GLASS_BRIDGE) {
+            if (m == Mode.PARKOUR || m == Mode.COOKIE_MILK || m == Mode.GRAVITY_SWAP
+                    || m == Mode.GIFT_HEIST || m == Mode.GLASS_BRIDGE || m == Mode.HIDE_SEEK) {
                 continue;
             }
             List<String> lines = new ArrayList<>();
@@ -247,10 +266,21 @@ public class MinigamesManager implements Listener {
                 }
                 case BEDWARS -> {
                     int cnt = bedWars != null ? bedWars.getParticipantCount() : 0;
-                    lines.add("§fРежим: §c4 Команды");
-                    lines.add("§fИгроков: §a" + cnt + "/8");
+                    if (bedWars != null && bedWars.isMatchActive()) {
+                        lines.add("§fКарта: " + bedWars.getCurrentTheme().displayName);
+                        for (BedWarsManager.BwTeam t : BedWarsManager.BwTeam.values()) {
+                            if (!bedWars.isTeamInMatch(t)) continue;
+                            String st = bedWars.isBedAlive(t)
+                                    ? "§a✔"
+                                    : (bedWars.getTeamAliveCount(t) > 0 ? "§e" + bedWars.getTeamAliveCount(t) : "§c☠");
+                            lines.add(t.displayName + "§7: " + st);
+                        }
+                    } else {
+                        lines.add("§fРежим: §c4 Команды");
+                        lines.add("§fИгроков: §a" + cnt + "/8");
+                        lines.add("§7Магазин: ПКМ по жителю");
+                    }
                     lines.add("§fПобед: §e" + wins);
-                    lines.add("§7Магазин: ПКМ по жителю");
                     lines.add("§8§m------------------");
                     GameScoreboardManager.show(p, "§c§l🛏 BEDWARS", lines);
                 }
@@ -325,6 +355,30 @@ public class MinigamesManager implements Listener {
         return mode != null && mode != Mode.PARKOUR;
     }
 
+    public static boolean needsSafeJoinRecovery(String worldName, boolean isSpectator) {
+        if (isSpectator) return true;
+        if (worldName == null || worldName.isBlank()) return false;
+        return !worldName.equalsIgnoreCase("world_parkour") && !worldName.equalsIgnoreCase("world");
+    }
+
+    public static ArenaBuilder.SkyWarsTheme parseSkyWarsTheme(String arg) {
+        if (arg == null || arg.isBlank()) return ArenaBuilder.SkyWarsTheme.SAKURA;
+        String low = arg.trim().toLowerCase(java.util.Locale.ROOT);
+        if (low.startsWith("b") || low.startsWith("v") || low.contains("кост") || low.contains("вулк")) {
+            return ArenaBuilder.SkyWarsTheme.VOLCANO;
+        }
+        if (low.startsWith("sp") || low.startsWith("f") || low.contains("шпил") || low.contains("лед")) {
+            return ArenaBuilder.SkyWarsTheme.FROST_PALACE;
+        }
+        if (low.startsWith("c") || low.startsWith("g") || low.contains("клас")) {
+            return ArenaBuilder.SkyWarsTheme.SKY_GARDENS;
+        }
+        if (low.startsWith("m") || low.contains("мари")) {
+            return ArenaBuilder.SkyWarsTheme.MARIO;
+        }
+        return ArenaBuilder.SkyWarsTheme.SAKURA;
+    }
+
     public void configureNoMobsWorld(World w) {
         if (w == null) return;
         try { w.setPVP(true); } catch (Throwable ignored) {}
@@ -370,7 +424,8 @@ public class MinigamesManager implements Listener {
         if (m == Mode.TNTRUN && (tntState == RoundState.ACTIVE || tntState == RoundState.COUNTDOWN) && tntAlive.contains(playerId)) return true;
         if (m == Mode.SPLEEF && (spleefState == RoundState.ACTIVE || spleefState == RoundState.COUNTDOWN) && spleefAlive.contains(playerId)) return true;
         if (m == Mode.COOKIE_MILK && cookieMilk != null && cookieMilk.isActiveMatch() && cookieMilk.isParticipant(playerId)) return true;
-        if ((m == Mode.GRAVITY_SWAP || m == Mode.GIFT_HEIST || m == Mode.GLASS_BRIDGE) && uniqueGames != null && uniqueGames.isInActiveMatch(playerId)) return true;
+        if ((m == Mode.GRAVITY_SWAP || m == Mode.GIFT_HEIST || m == Mode.GLASS_BRIDGE || m == Mode.HIDE_SEEK)
+                && uniqueGames != null && uniqueGames.isInActiveMatch(playerId)) return true;
         return false;
     }
 
@@ -416,11 +471,11 @@ public class MinigamesManager implements Listener {
 
     public void openGamesMenu(Player p) {
         int wins = sessionWins.getOrDefault(p.getUniqueId(), 0);
-        Inventory inv = Bukkit.createInventory(new GamesMenuHolder(), 54, "§6§l✦ Мини-игры Лимбо v3.0 ✦");
+        Inventory inv = Bukkit.createInventory(new GamesMenuHolder(), 45, "§6§l✦ Мини-игры Novi Svet ✦");
 
         ItemStack border = menuItem(Material.GRAY_STAINED_GLASS_PANE, "§8");
-        for (int i = 0; i < 54; i++) {
-            if (i < 9 || i >= 45 || i % 9 == 0 || i % 9 == 8) inv.setItem(i, border);
+        for (int i = 0; i < 45; i++) {
+            if (i < 9 || i >= 36 || i % 9 == 0 || i % 9 == 8) inv.setItem(i, border);
         }
 
         int bwCount = bedWars != null ? bedWars.getParticipantCount() : 0;
@@ -428,60 +483,94 @@ public class MinigamesManager implements Listener {
         int gravCount = uniqueGames != null ? uniqueGames.getGravityCount() : 0;
         int giftCount = uniqueGames != null ? uniqueGames.getGiftCount() : 0;
         int brCount = uniqueGames != null ? uniqueGames.getBridgeCount() : 0;
+        int hsCount = uniqueGames != null ? uniqueGames.getHideSeekCount() : 0;
 
-        // Ряд 2: SkyWars (4 настоящие скачанные карты!) + BedWars + Паркур
-        inv.setItem(10, menuItem(Material.CHERRY_SAPLING, "§d🌸 SkyWars: Oriental (HiveMC)",
-                "§7Легендарная карта HiveMC! Basic/Normal/OP + 8 китов!", "§7Игроков: §f" + swParticipants.size(), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(11, menuItem(Material.BONE, "§f☠ SkyWars: Bones (HiveMC)",
-                "§7Легендарные костяные острова HiveMC + 8 китов!", "§7Игроков: §f" + swParticipants.size(), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(12, menuItem(Material.QUARTZ_PILLAR, "§b🗼 SkyWars: Spire (HiveMC)",
-                "§7Высокий небесный шпиль HiveMC + 8 китов!", "§7Игроков: §f" + swParticipants.size(), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(13, menuItem(Material.GRASS_BLOCK, "§a🏝 SkyWars: Classic",
-                "§7Классическая скачанная карта SkyWars + 8 китов!", "§7Игроков: §f" + swParticipants.size(), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(14, menuItem(Material.RED_MUSHROOM_BLOCK, "§c🍄 SkyWars: Super Mario §a[CLEAN!]",
-                "§7100% чистая неигранная фанатская карта Hypixel!", "§7Игроков: §f" + swParticipants.size(), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(15, menuItem(Material.RED_BED, "§c§l🛏 BedWars (4 команды)",
-                "§7Магазин, улучшения, фаерболы, TNT, алмазная кирка!",
-                "§7Игроков: §f" + bwCount + "/8", "", "§a▸ Нажмите, чтобы играть (/bw)"));
-        inv.setItem(16, menuItem(Material.LADDER, "§e🏔 Паркур-Пирамида",
-                "§735+ комнат с сохранением чекпоинтов!",
-                "§7Игроков: §f" + countInMode(Mode.PARKOUR), "", "§a▸ Нажмите, чтобы перейти"));
-
-        // Ряд 3: Классические динамичные игры
-        inv.setItem(19, menuItem(Material.TNT, "§c💣 TNT Run",
-                "§73 этажа, исчезающий пол, 3 двойных прыжка!", "§7Игроков: §f" + countInMode(Mode.TNTRUN), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(20, menuItem(Material.STICK, "§6🥊 Sumo Knockback",
-                "§7Палка Отдача III + Wind Charges!", "§7Игроков: §f" + countInMode(Mode.SUMO), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(21, menuItem(Material.MACE, "§b🔨 Mace + Wind Charge FFA",
-                "§7Арена 26.2 с батутами и башнями!", "§7Игроков: §f" + countInMode(Mode.MACE_FFA), "", "§a▸ Нажмите, чтобы играть"));
-        inv.setItem(22, menuItem(Material.DIAMOND_SHOVEL, "§f❄ Spleef",
-                "§72 снежных этажа, снежки ломают снег!", "§7Игроков: §f" + countInMode(Mode.SPLEEF), "", "§a▸ Нажмите, чтобы играть"));
-
-        // Ряд 4: НОВЫЕ УНИКАЛЬНЫЕ ИГРЫ!
-        inv.setItem(28, menuItem(Material.COOKIE, "§6§l🍪 Новогодняя Печенька §e[NEW!]",
-                "§7Работай рукой над рычагом и выстрели молоком!",
-                "§7Кто последний — тот ест печеньку! 🎅 Замри / ☕ Какао!",
-                "§7Игроков: §f" + cmCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("cookie"), "", "§a▸ Нажмите, чтобы играть (/cookie)"));
-        inv.setItem(29, menuItem(Material.BLAZE_ROD, "§b§l🌌 Грави-Шторм §e[NEW!]",
-                "§7Каждые 9с меняется гравитация, лёд, метеориты!",
-                "§7Грави-Пушка + 3 Грави-Рывка + Обмен местами!",
-                "§7Игроков: §f" + gravCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("gravity"), "", "§a▸ Нажмите, чтобы играть (/gravity)"));
-        inv.setItem(30, menuItem(Material.RED_SHULKER_BOX, "§c§l🎁 Охота за Подарками §e[NEW!]",
-                "§7Собирай подарки в зимней деревне к Ёлке!",
-                "§7Выбивай подарки у соперников новогодней дубинкой!",
+        // Ряд 2: Главные режимы (настоящие карты!)
+        inv.setItem(10, menuItem(Material.ENDER_EYE, "§d§l🏝 SkyWars §7(5 карт)",
+                "§75 скачанных карт: Oriental, Bones,",
+                "§7Spire, Classic и Super Mario!",
+                "§7Голосование Basic/Normal/OP + 8 китов",
+                "§7Игроков сейчас: §f" + swParticipants.size(), "", "§a▸ Нажмите — выбрать карту (/sw)"));
+        inv.setItem(11, menuItem(Material.RED_BED, "§c§l🛏 BedWars §7(3 темы)",
+                "§74 команды, магазин, улучшения, фаерболы,",
+                "§7мгновенный TNT, алмазная кирка, Булава!",
+                "§7Игроков сейчас: §f" + bwCount + "/8", "", "§a▸ Нажмите — выбрать карту (/bw)"));
+        inv.setItem(12, menuItem(Material.COMPASS, "§e§l🕵 Прятки §7(Зимний город)",
+                "§725 сек на прятки в большом зимнем городе!",
+                "§7Радар-компас, дразнилки-салюты, заражение!",
+                "§7Игроков: §f" + hsCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("hideseek"), "", "§a▸ Нажмите, чтобы играть (/hs)"));
+        inv.setItem(13, menuItem(Material.RED_SHULKER_BOX, "§c§l🎁 Охота за Подарками",
+                "§7Ищи подарки по Зимнему городу за 90 сек!",
+                "§7Обычные +1, Ледяные +2 + Скорость, Золотые +3!",
                 "§7Игроков: §f" + giftCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("gifts"), "", "§a▸ Нажмите, чтобы играть (/gifts)"));
-        inv.setItem(31, menuItem(Material.LIGHT_BLUE_STAINED_GLASS, "§b§l🧊 Хрустальный Мост §e[NEW!]",
+        inv.setItem(14, menuItem(Material.LADDER, "§e§l🏔 Паркур-Пирамида",
+                "§735+ комнат с автосохранением чекпоинтов!",
+                "§7Игроков: §f" + countInMode(Mode.PARKOUR), "", "§a▸ Нажмите, чтобы перейти (/parkour)"));
+        inv.setItem(15, menuItem(Material.COOKIE, "§6§l🍪 Новогодняя Печенька",
+                "§7Пряничная Деревня! Дёргай рычаг и успей",
+                "§7набрать 100% молока! 🎅 Замри / ☕ Какао x2!",
+                "§7Игроков: §f" + cmCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("cookie"), "", "§a▸ Нажмите, чтобы играть (/cookie)"));
+        inv.setItem(16, menuItem(Material.LIGHT_BLUE_STAINED_GLASS, "§b§l🧊 Хрустальный Мост",
                 "§716 рядов стекла (крепкое / хрупкое)!",
-                "§7Снежок-проверка + Толчок соседа + Трон!",
+                "§7Снежок-ОТК + Толчок соседа + Сгущёнка!",
                 "§7Игроков: §f" + brCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("bridge"), "", "§a▸ Нажмите, чтобы играть (/bridge)"));
 
+        // Ряд 3: Быстрые аркады и PvP
+        inv.setItem(20, menuItem(Material.TNT, "§c§l💣 TNT Run",
+                "§73 этажа, исчезающий пол, 3 двойных прыжка!",
+                "§7Игроков: §f" + countInMode(Mode.TNTRUN), "", "§a▸ Нажмите, чтобы играть (/tntrun)"));
+        inv.setItem(21, menuItem(Material.DIAMOND_SHOVEL, "§f§l❄ Spleef",
+                "§72 снежных этажа, снежки ломают снег!",
+                "§7Игроков: §f" + countInMode(Mode.SPLEEF), "", "§a▸ Нажмите, чтобы играть (/spleef)"));
+        inv.setItem(22, menuItem(Material.BLAZE_ROD, "§b§l🌌 Грави-Шторм",
+                "§7Каждые 9с смена гравитации, лёд, метеориты!",
+                "§7Грави-Пушка + 3 Грави-Рывка + Обмен местами!",
+                "§7Игроков: §f" + gravCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("gravity"), "", "§a▸ Нажмите, чтобы играть (/gravity)"));
+        inv.setItem(23, menuItem(Material.STICK, "§6§l🥊 Sumo Knockback",
+                "§7Палка Отдача III + Wind Charges!",
+                "§7Игроков: §f" + countInMode(Mode.SUMO), "", "§a▸ Нажмите, чтобы играть (/sumo)"));
+        inv.setItem(24, menuItem(Material.MACE, "§b§l🔨 Mace + Wind Charge FFA",
+                "§7Арена 26.2 с батутами и башнями!",
+                "§7Игроков: §f" + countInMode(Mode.MACE_FFA), "", "§a▸ Нажмите, чтобы играть (/mace)"));
+
         // Нижний ряд: Профиль и Возврат
-        inv.setItem(48, menuItem(Material.NETHER_STAR, "§e★ Ваши победы за сессию: §f" + wins,
-                "§7Все мини-игры изолированы в мире §fworld_minigames§7!"));
-        inv.setItem(49, menuItem(Material.ENDER_PEARL, "§a🏠 Вернуться на основной сервер",
-                "§7Перенесёт вас обратно (/back)"));
-        inv.setItem(50, menuItem(Material.COMPARATOR, "§b⚙ Сбросить мин. игроков -> 1 (Соло)",
-                "§7Клик — выставить 1 игрока для всех новых игр!"));
+        inv.setItem(39, menuItem(Material.NETHER_STAR, "§e★ Ваши победы за сессию: §f" + wins,
+                "§7Все мини-игры изолированы и не сбивают", "§7ваш прогресс в Паркур-Пирамиде!"));
+        inv.setItem(40, menuItem(Material.ENDER_PEARL, "§a🏠 Вернуться на основной сервер",
+                "§7Перенесёт вас обратно на выживание (/back)"));
+        if (p.isOp()) {
+            inv.setItem(41, menuItem(Material.COMPARATOR, "§b⚙ [OP] Соло-старт (мин. 1 игрок)",
+                    "§7Клик — выставить 1 игрока для всех пати-игр"));
+        }
+        p.openInventory(inv);
+    }
+
+    public void openSwMapMenu(Player p) {
+        Inventory inv = Bukkit.createInventory(new SwMapHolder(), 27, "§d§l🏝 Выбор карты SkyWars");
+        ItemStack border = menuItem(Material.GRAY_STAINED_GLASS_PANE, "§8");
+        for (int i = 0; i < 27; i++) {
+            if (i < 9 || i >= 18) inv.setItem(i, border);
+        }
+        inv.setItem(10, menuItem(Material.CHERRY_SAPLING, "§d🌸 Oriental (HiveMC)", "§7Восточные острова HiveMC", "", "§a▸ Играть"));
+        inv.setItem(11, menuItem(Material.BONE, "§f☠ Bones (HiveMC)", "§7Костяные острова HiveMC", "", "§a▸ Играть"));
+        inv.setItem(12, menuItem(Material.QUARTZ_PILLAR, "§b🗼 Spire (HiveMC)", "§7Высокий небесный шпиль HiveMC", "", "§a▸ Играть"));
+        inv.setItem(13, menuItem(Material.GRASS_BLOCK, "§a🏝 Classic SkyWars", "§7Классические небесные острова", "", "§a▸ Играть"));
+        inv.setItem(14, menuItem(Material.RED_MUSHROOM_BLOCK, "§c🍄 Super Mario", "§7Грибные острова и замок Пич", "", "§a▸ Играть"));
+        inv.setItem(16, menuItem(Material.NETHER_STAR, "§e🎲 Случайная карта", "§7Выберет случайную из 5 карт", "", "§a▸ Быстрый старт"));
+        inv.setItem(22, menuItem(Material.ARROW, "§7← Назад в /games"));
+        p.openInventory(inv);
+    }
+
+    public void openBwMapMenu(Player p) {
+        Inventory inv = Bukkit.createInventory(new BwMapHolder(), 27, "§c§l🛏 Выбор темы BedWars");
+        ItemStack border = menuItem(Material.GRAY_STAINED_GLASS_PANE, "§8");
+        for (int i = 0; i < 27; i++) {
+            if (i < 9 || i >= 18) inv.setItem(i, border);
+        }
+        inv.setItem(11, menuItem(Material.SNOW_BLOCK, "§b❄ Зимняя Деревня", "§7Снежные острова, ель и лёд", "", "§a▸ Играть"));
+        inv.setItem(13, menuItem(Material.QUARTZ_BLOCK, "§e☁ Небесные Замки", "§7Кварцевые бастионы и золото", "", "§a▸ Играть"));
+        inv.setItem(15, menuItem(Material.POLISHED_BLACKSTONE_BRICKS, "§c🌋 Вулканические Бастионы", "§7Чернокамень, базальт и багровое дерево", "", "§a▸ Играть"));
+        inv.setItem(22, menuItem(Material.ARROW, "§7← Назад в /games"));
         p.openInventory(inv);
     }
 
@@ -754,11 +843,12 @@ public class MinigamesManager implements Listener {
     private void finishSkyWarsMatch(MatchOutcome outcome) {
         if (swState == RoundState.ENDING) return;
         swState = RoundState.ENDING;
+        final int token = ++swMatchToken;
         if (outcome == MatchOutcome.WINNER_FOUND) {
             UUID winnerId = swAlive.isEmpty() ? null : swAlive.iterator().next();
             Player winner = winnerId != null ? Bukkit.getPlayer(winnerId) : null;
             String winName = winner != null ? winner.getName() : "Ничья";
-            broadcastSw("§6§l🏆 ПОБЕДИТЕЛЬ SKYWARS: §e§l" + winName + "§6§l! §7(Возврат в хаб через 5 сек)");
+            broadcastSw("§6§l🏆 ПОБЕДИТЕЛЬ SKYWARS: §e§l" + winName + "§6§l!");
             if (winner != null) {
                 recordWin(winner);
                 winner.sendTitle("§6§l🏆 ПОБЕДА!", "§eТы лучший в SkyWars!", 5, 60, 15);
@@ -767,9 +857,9 @@ public class MinigamesManager implements Listener {
                 spawnFirework(winner.getLocation().add(2, 1, 2));
             }
         } else if (outcome == MatchOutcome.SOLO_FINISHED) {
-            broadcastSw("§e🏝 Тренировка SkyWars завершена (§f" + swElapsedSec + " сек§e)! Возврат в хаб через 3 сек...");
+            broadcastSw("§e🏝 Тренировка SkyWars завершена (§f" + swElapsedSec + " сек§e)!");
         } else {
-            broadcastSw("§e🤝 Ничья в SkyWars! Возврат в хаб через 4 сек...");
+            broadcastSw("§e🤝 Ничья в SkyWars!");
         }
         List<UUID> snapshot = new ArrayList<>(swParticipants);
         long delayTicks = outcome == MatchOutcome.SOLO_FINISHED ? 60L : 90L;
@@ -777,6 +867,7 @@ public class MinigamesManager implements Listener {
         ArenaBuilder.SkyWarsTheme nextTheme = allThemes[(swTheme.ordinal() + 1) % allThemes.length];
         broadcastSw("§b🔄 Следующая карта SkyWars: " + SkyWarsWorldManager.mapDisplayName(nextTheme) + " §7(выход: /games)");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != swMatchToken) return;
             resetSkyWarsToIdle();
             for (UUID id : snapshot) {
                 Player pl = Bukkit.getPlayer(id);
@@ -788,6 +879,7 @@ public class MinigamesManager implements Listener {
     }
 
     private void resetSkyWarsToIdle() {
+        swMatchToken++;
         swState = RoundState.IDLE;
         swCountdown = 0;
         swElapsedSec = 0;
@@ -1005,6 +1097,7 @@ public class MinigamesManager implements Listener {
         if (outcome == MatchOutcome.CONTINUE) return;
 
         tntState = RoundState.ENDING;
+        final int token = ++tntMatchToken;
         if (tntFloorTask != null) {
             tntFloorTask.cancel();
             tntFloorTask = null;
@@ -1032,7 +1125,10 @@ public class MinigamesManager implements Listener {
             restartDelayTicks = 80L;
         }
 
-        Bukkit.getScheduler().runTaskLater(plugin, this::restartTntRunWithParticipants, restartDelayTicks);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != tntMatchToken) return;
+            restartTntRunWithParticipants();
+        }, restartDelayTicks);
     }
 
     private void restartTntRunWithParticipants() {
@@ -1064,6 +1160,7 @@ public class MinigamesManager implements Listener {
     }
 
     private void resetTntToIdle() {
+        tntMatchToken++;
         tntState = RoundState.IDLE;
         tntCountdown = 0;
         tntElapsedSec = 0;
@@ -1323,6 +1420,7 @@ public class MinigamesManager implements Listener {
         if (outcome == MatchOutcome.CONTINUE) return;
 
         spleefState = RoundState.ENDING;
+        final int token = ++spleefMatchToken;
         long restartDelayTicks;
         if (outcome == MatchOutcome.WINNER_FOUND) {
             UUID winId = spleefAlive.iterator().next();
@@ -1345,7 +1443,10 @@ public class MinigamesManager implements Listener {
             restartDelayTicks = 80L;
         }
 
-        Bukkit.getScheduler().runTaskLater(plugin, this::restartSpleefWithParticipants, restartDelayTicks);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != spleefMatchToken) return;
+            restartSpleefWithParticipants();
+        }, restartDelayTicks);
     }
 
     private void restartSpleefWithParticipants() {
@@ -1376,6 +1477,7 @@ public class MinigamesManager implements Listener {
     }
 
     private void resetSpleefToIdle() {
+        spleefMatchToken++;
         spleefState = RoundState.IDLE;
         spleefCountdown = 0;
         spleefElapsedSec = 0;
@@ -1416,12 +1518,20 @@ public class MinigamesManager implements Listener {
         tntParticipants.remove(id);
         boolean wasInSpleef = spleefAlive.remove(id);
         spleefParticipants.remove(id);
-        swParticipants.remove(id);
-        swAlive.remove(id);
+        boolean wasInSw = swParticipants.remove(id);
+        boolean wasSwAlive = swAlive.remove(id);
         lastDamager.remove(id);
         lastDamagedAtMs.remove(id);
         ffaStreak.remove(id);
 
+        if (wasInSw) {
+            if (swParticipants.isEmpty()) {
+                resetSkyWarsToIdle();
+            } else if (wasSwAlive && swState == RoundState.ACTIVE) {
+                MatchOutcome out = evaluateEliminationOutcome(swStartedCount, swAlive.size());
+                if (out != MatchOutcome.CONTINUE) finishSkyWarsMatch(out);
+            }
+        }
         if (wasInTnt && tntState == RoundState.ACTIVE) {
             checkTntRunOutcome();
         }
@@ -1445,8 +1555,10 @@ public class MinigamesManager implements Listener {
         p.setFireTicks(0);
     }
 
-    private void recordWin(Player winner) {
-        sessionWins.merge(winner.getUniqueId(), 1, Integer::sum);
+    public void recordWin(Player winner) {
+        if (winner != null) {
+            sessionWins.merge(winner.getUniqueId(), 1, Integer::sum);
+        }
     }
 
     private void sendActionBar(Player p, String msg) {
@@ -1482,29 +1594,55 @@ public class MinigamesManager implements Listener {
             int slot = e.getSlot();
             p.closeInventory();
             switch (slot) {
+                case 10 -> openSwMapMenu(p);
+                case 11 -> openBwMapMenu(p);
+                case 12 -> { if (uniqueGames != null) uniqueGames.joinHideSeek(p); }
+                case 13 -> { if (uniqueGames != null) uniqueGames.joinGiftHeist(p); }
+                case 14 -> joinParkour(p);
+                case 15 -> { if (cookieMilk != null) cookieMilk.join(p); }
+                case 16 -> { if (uniqueGames != null) uniqueGames.joinGlassBridge(p); }
+                case 20 -> joinTntRun(p);
+                case 21 -> joinSpleef(p);
+                case 22 -> { if (uniqueGames != null) uniqueGames.joinGravity(p); }
+                case 23 -> joinSumo(p);
+                case 24 -> joinMaceFfa(p);
+                case 40 -> p.performCommand("back");
+                case 41 -> {
+                    if (!p.isOp()) return;
+                    for (String k : new String[]{"cookie", "gravity", "gifts", "bridge", "hideseek", "skywars", "bedwars"}) {
+                        lobbyConfig.setMinPlayers(k, 1);
+                    }
+                    p.sendMessage("§a✔ [OP] Минимум игроков выставлен на §e1 §aдля всех игр!");
+                    p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.3f);
+                }
+            }
+        } else if (holder instanceof SwMapHolder) {
+            e.setCancelled(true);
+            if (e.getClickedInventory() != e.getView().getTopInventory()) return;
+            int slot = e.getSlot();
+            p.closeInventory();
+            switch (slot) {
                 case 10 -> joinSkyWars(p, ArenaBuilder.SkyWarsTheme.SAKURA);
                 case 11 -> joinSkyWars(p, ArenaBuilder.SkyWarsTheme.VOLCANO);
                 case 12 -> joinSkyWars(p, ArenaBuilder.SkyWarsTheme.FROST_PALACE);
                 case 13 -> joinSkyWars(p, ArenaBuilder.SkyWarsTheme.SKY_GARDENS);
                 case 14 -> joinSkyWars(p, ArenaBuilder.SkyWarsTheme.MARIO);
-                case 15 -> { if (bedWars != null) bedWars.joinBedWars(p); }
-                case 16 -> joinParkour(p);
-                case 19 -> joinTntRun(p);
-                case 20 -> joinSumo(p);
-                case 21 -> joinMaceFfa(p);
-                case 22 -> joinSpleef(p);
-                case 28 -> { if (cookieMilk != null) cookieMilk.join(p); }
-                case 29 -> { if (uniqueGames != null) uniqueGames.joinGravity(p); }
-                case 30 -> { if (uniqueGames != null) uniqueGames.joinGiftHeist(p); }
-                case 31 -> { if (uniqueGames != null) uniqueGames.joinGlassBridge(p); }
-                case 49 -> p.performCommand("back");
-                case 50 -> {
-                    for (String k : new String[]{"cookie", "gravity", "gifts", "bridge", "skywars", "bedwars"}) {
-                        lobbyConfig.setMinPlayers(k, 1);
-                    }
-                    p.sendMessage("§a✔ Минимум игроков выставлен на §e1 §aдля всех игр! Можно запускать в соло.");
-                    p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.3f);
+                case 16 -> {
+                    ArenaBuilder.SkyWarsTheme[] all = ArenaBuilder.SkyWarsTheme.values();
+                    joinSkyWars(p, all[rnd.nextInt(all.length)]);
                 }
+                case 22 -> openGamesMenu(p);
+            }
+        } else if (holder instanceof BwMapHolder) {
+            e.setCancelled(true);
+            if (e.getClickedInventory() != e.getView().getTopInventory()) return;
+            int slot = e.getSlot();
+            p.closeInventory();
+            switch (slot) {
+                case 11 -> { if (bedWars != null) bedWars.joinBedWars(p, BedWarsArenaBuilder.BedWarsTheme.WINTER_VILLAGE); }
+                case 13 -> { if (bedWars != null) bedWars.joinBedWars(p, BedWarsArenaBuilder.BedWarsTheme.SKY_CASTLES); }
+                case 15 -> { if (bedWars != null) bedWars.joinBedWars(p, BedWarsArenaBuilder.BedWarsTheme.MAGMA_BASTIONS); }
+                case 22 -> openGamesMenu(p);
             }
         } else if (holder instanceof SwVoteHolder) {
             e.setCancelled(true);
@@ -1539,7 +1677,8 @@ public class MinigamesManager implements Listener {
     @EventHandler
     public void onMenuDrag(InventoryDragEvent e) {
         InventoryHolder h = e.getView().getTopInventory().getHolder();
-        if (h instanceof GamesMenuHolder || h instanceof SwVoteHolder || h instanceof SwKitHolder) {
+        if (h instanceof GamesMenuHolder || h instanceof SwMapHolder || h instanceof BwMapHolder
+                || h instanceof SwVoteHolder || h instanceof SwKitHolder) {
             e.setCancelled(true);
         }
     }
@@ -1774,6 +1913,57 @@ public class MinigamesManager implements Listener {
     }
 
     @EventHandler
+    public void onSkyWarsBucketEmpty(PlayerBucketEmptyEvent e) {
+        Player p = e.getPlayer();
+        if (playerMode.getOrDefault(p.getUniqueId(), Mode.PARKOUR) != Mode.SKYWARS) return;
+        if (swState != RoundState.ACTIVE) {
+            e.setCancelled(true);
+            return;
+        }
+        Block target = e.getBlockClicked().getRelative(e.getBlockFace());
+        if (swWorlds.isManagedWorld(target.getWorld())) {
+            swWorlds.recordOriginalBlock(target);
+        }
+    }
+
+    @EventHandler
+    public void onSkyWarsLiquidFlow(BlockFromToEvent e) {
+        Block to = e.getToBlock();
+        if (swWorlds.isManagedWorld(to.getWorld())) {
+            swWorlds.recordOriginalBlock(to);
+        }
+    }
+
+    @EventHandler
+    public void onSkyWarsBlockBurn(BlockBurnEvent e) {
+        if (swWorlds.isManagedWorld(e.getBlock().getWorld())) {
+            swWorlds.recordOriginalBlock(e.getBlock());
+        }
+    }
+
+    @EventHandler
+    public void onSkyWarsBlockIgnite(BlockIgniteEvent e) {
+        if (swWorlds.isManagedWorld(e.getBlock().getWorld())) {
+            swWorlds.recordOriginalBlock(e.getBlock());
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        playerMode.put(p.getUniqueId(), Mode.PARKOUR);
+        String worldName = p.getWorld() != null ? p.getWorld().getName() : "";
+        boolean isSpec = p.getGameMode() == GameMode.SPECTATOR;
+        if (needsSafeJoinRecovery(worldName, isSpec)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline() && playerMode.getOrDefault(p.getUniqueId(), Mode.PARKOUR) == Mode.PARKOUR) {
+                    joinParkour(p, false);
+                }
+            }, 2L);
+        }
+    }
+
+    @EventHandler
     public void onCreatureSpawn(CreatureSpawnEvent e) {
         if (shouldBlockMobSpawn(e.getSpawnReason())) {
             e.setCancelled(true);
@@ -1802,6 +1992,10 @@ public class MinigamesManager implements Listener {
         Player p = e.getPlayer();
         if (e.getNewGameMode() != GameMode.ADVENTURE) return;
         Mode m = playerMode.getOrDefault(p.getUniqueId(), Mode.PARKOUR);
+        if (m != Mode.PARKOUR && p.getGameMode() == GameMode.SPECTATOR) {
+            e.setCancelled(true);
+            return;
+        }
         if (m == Mode.SKYWARS && swState == RoundState.ACTIVE && swAlive.contains(p.getUniqueId())) {
             e.setCancelled(true);
         } else if (m == Mode.BEDWARS && bedWars != null && bedWars.isMatchActiveOrCountdown() && bedWars.isParticipant(p.getUniqueId())) {
@@ -1819,7 +2013,8 @@ public class MinigamesManager implements Listener {
 
     private void eliminateSkyWarsPlayer(Player p, String reason) {
         swAlive.remove(p.getUniqueId());
-        if (p.getLocation().getY() > 62) {
+        double minDropY = swLayout != null ? swLayout.voidY + 2 : 62;
+        if (p.getLocation().getY() > minDropY) {
             for (ItemStack it : p.getInventory().getContents()) {
                 if (it != null && it.getType() != Material.AIR) {
                     p.getWorld().dropItemNaturally(p.getLocation(), it);

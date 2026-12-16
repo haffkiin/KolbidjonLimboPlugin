@@ -62,6 +62,8 @@ public class CookieMilkGame implements Listener {
 
     private State state = State.IDLE;
     private boolean arenaBuilt = false;
+    private int matchToken = 0;
+    private final List<Location> cachedBoothSpawns = new ArrayList<>();
     private final List<UUID> participants = new ArrayList<>();
     private final List<UUID> finishedOrder = new ArrayList<>();
     private final Map<UUID, Integer> progress = new HashMap<>();
@@ -158,8 +160,15 @@ public class CookieMilkGame implements Listener {
         if (!participants.contains(p.getUniqueId())) {
             participants.add(p.getUniqueId());
         }
-        hub.resetPlayerClean(p, GameMode.ADVENTURE);
         int lobY = Math.max(centerY, w.getHighestBlockYAt(OX, OZ - 10));
+        if (state == State.ACTIVE || state == State.ENDING) {
+            hub.resetPlayerClean(p, GameMode.SPECTATOR);
+            p.teleport(new Location(w, OX + 0.5, centerY + 6.0, OZ - 8.5, 0, 35));
+            p.sendMessage("§e🍪 Раунд Новогодней Печеньки уже идёт! Вы наблюдаете — в следующем раунде сыграете автоматически. Меню: §f/games");
+            updateScoreboards();
+            return;
+        }
+        hub.resetPlayerClean(p, GameMode.ADVENTURE);
         p.teleport(new Location(w, OX + 0.5, lobY + 1.2, OZ - 10.5, 0, 10));
         giveLobbyItems(p);
         p.sendMessage("§6§l🍪 Новогодняя Печенька §8| §fДобро пожаловать в Пряничную Деревню! Быстро дёргай рычаг, чтобы выстрелить вкусным молоком на печеньку! Кто последний — тот её ест!");
@@ -329,13 +338,16 @@ public class CookieMilkGame implements Listener {
             Player p = Bukkit.getPlayer(id);
             if (p == null) continue;
             progress.put(id, 0);
-            int bx = OX + booths[i % booths.length][0];
-            int bz = OZ + booths[i % booths.length][1];
-            int by = w.getHighestBlockYAt(bx, bz);
-            Location loc = new Location(w, bx + 0.5, by + 1.1, bz + 0.5);
-            // Разворачиваем лицом к центру печеньки
-            Vector dir = new Location(w, OX + 0.5, centerY + 1.5, OZ + 0.5).toVector().subtract(loc.toVector());
-            loc.setDirection(dir);
+            Location loc;
+            if (!cachedBoothSpawns.isEmpty()) {
+                loc = cachedBoothSpawns.get(i % cachedBoothSpawns.size()).clone();
+            } else {
+                int bx = OX + booths[i % booths.length][0];
+                int bz = OZ + booths[i % booths.length][1];
+                loc = new Location(w, bx + 0.5, centerY + 1.1, bz + 0.5);
+                Vector dir = new Location(w, OX + 0.5, centerY + 1.5, OZ + 0.5).toVector().subtract(loc.toVector());
+                loc.setDirection(dir);
+            }
             playerBoothLoc.put(id, loc);
 
             hub.resetPlayerClean(p, GameMode.ADVENTURE);
@@ -457,13 +469,19 @@ public class CookieMilkGame implements Listener {
     }
 
     private void finishMatch(UUID eaterId) {
+        if (state == State.ENDING) return;
         state = State.ENDING;
+        final int token = ++matchToken;
         World w = getOrCreateCookieWorld();
 
         if (eaterId != null) {
             Player eater = Bukkit.getPlayer(eaterId);
             String eaterName = eater != null ? eater.getName() : "Игрок";
             broadcast("§6§l🍪 ФИНАЛ! §c§l" + eaterName + " §fоказался последним и §eЕСТ НОВОГОДНЮЮ ПЕЧЕНЬКУ!");
+            if (!finishedOrder.isEmpty()) {
+                Player firstWinner = Bukkit.getPlayer(finishedOrder.get(0));
+                if (firstWinner != null) hub.recordWin(firstWinner);
+            }
             if (eater != null) {
                 eater.teleport(new Location(w, OX + 0.5, centerY + 2.5, OZ + 0.5));
                 eater.getInventory().setItem(0, makeItem(Material.COOKIE, "§6§l🍪 Молочная Новогодняя Печенька", "§fВкусная, свежая, с глазурью!"));
@@ -474,11 +492,16 @@ public class CookieMilkGame implements Listener {
             }
             spawnFirework(new Location(w, OX + 0.5, centerY + 4.0, OZ + 0.5), Color.WHITE, Color.ORANGE);
         } else {
+            if (!finishedOrder.isEmpty()) {
+                Player soloWin = Bukkit.getPlayer(finishedOrder.get(0));
+                if (soloWin != null) hub.recordWin(soloWin);
+            }
             broadcast("§a§l🎉 ПОБЕДА! §fТы успел залить печеньку молоком за §e" + elapsedSec + " сек§f!");
             spawnFirework(new Location(w, OX + 0.5, centerY + 4.0, OZ + 0.5), Color.LIME, Color.WHITE);
         }
 
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (token != matchToken) return;
             if (participants.isEmpty()) {
                 stopAndReset();
                 return;
@@ -545,19 +568,38 @@ public class CookieMilkGame implements Listener {
                 }
             }
         }
-        // 8 золотых позиций с рычагами вокруг печеньки на реальной высоте поверхности
+        // 8 золотых позиций с рычагами вокруг печеньки (кэшируем точные координаты, чтобы игроки не спавнились на крышах)
+        cachedBoothSpawns.clear();
         int[][] booths = computeBoothOffsets(8, 7);
         for (int[] b : booths) {
             int bx = OX + b[0];
             int bz = OZ + b[1];
-            int by = Math.max(60, w.getHighestBlockYAt(bx, bz));
-            w.getBlockAt(bx, by, bz).setType(Material.GOLD_BLOCK);
+            int by = findSurfaceNear(w, bx, bz, centerY);
+            w.getBlockAt(bx, by, bz).setType(Material.GOLD_BLOCK, false);
+            w.getBlockAt(bx, by + 1, bz).setType(Material.AIR, false);
+            w.getBlockAt(bx, by + 2, bz).setType(Material.AIR, false);
+            Location boothLoc = new Location(w, bx + 0.5, by + 1.1, bz + 0.5);
+            Vector dir = new Location(w, OX + 0.5, centerY + 1.5, OZ + 0.5).toVector().subtract(boothLoc.toVector());
+            boothLoc.setDirection(dir);
+            cachedBoothSpawns.add(boothLoc);
+
             int lx = OX + (int) Math.round(b[0] * 0.72);
             int lz = OZ + (int) Math.round(b[1] * 0.72);
-            int ly = Math.max(60, w.getHighestBlockYAt(lx, lz));
-            w.getBlockAt(lx, ly + 1, lz).setType(Material.QUARTZ_PILLAR);
-            w.getBlockAt(lx, ly + 2, lz).setType(Material.LEVER);
+            int ly = findSurfaceNear(w, lx, lz, centerY);
+            w.getBlockAt(lx, ly + 1, lz).setType(Material.QUARTZ_PILLAR, false);
+            w.getBlockAt(lx, ly + 2, lz).setType(Material.LEVER, false);
         }
+    }
+
+    private static int findSurfaceNear(World w, int x, int z, int refY) {
+        for (int y = refY + 3; y >= refY - 4; y--) {
+            if (w.getBlockAt(x, y, z).getType().isSolid()
+                    && !w.getBlockAt(x, y + 1, z).getType().isSolid()
+                    && !w.getBlockAt(x, y + 2, z).getType().isSolid()) {
+                return y;
+            }
+        }
+        return refY;
     }
 
     private void resetCookieFrosting(World w) {
@@ -570,15 +612,20 @@ public class CookieMilkGame implements Listener {
     }
 
     private void stopAndReset() {
+        matchToken++;
         if (tickTask != null) {
             tickTask.cancel();
             tickTask = null;
+        }
+        if (cookieWorld != null) {
+            resetCookieFrosting(cookieWorld);
         }
         state = State.IDLE;
         santaFreeze = false;
         cocoaBuff = false;
         finishedOrder.clear();
         progress.clear();
+        playerBoothLoc.clear();
     }
 
     private void broadcast(String msg) {

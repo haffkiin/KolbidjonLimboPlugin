@@ -108,13 +108,17 @@ public final class BedWarsArenaBuilder {
             }
         }
 
-        // 2. Очищаем блоки (радиус 58, Y 68..120)
+        // 2. Очищаем блоки (радиус 58, Y 68..120) — включая сундуки без дропа содержимого
         for (int dx = -58; dx <= 58; dx++) {
             for (int dz = -58; dz <= 58; dz++) {
                 if (dx * dx + dz * dz > 58 * 58) continue;
                 for (int y = 68; y <= 120; y++) {
                     Block b = w.getBlockAt(BW_OX + dx, y, BW_OZ + dz);
-                    if (b.getType() != Material.AIR) {
+                    Material m = b.getType();
+                    if (m != Material.AIR) {
+                        if (m == Material.CHEST && b.getState() instanceof org.bukkit.block.Chest ch) {
+                            ch.getBlockInventory().clear();
+                        }
                         b.setType(Material.AIR, false);
                     }
                 }
@@ -123,16 +127,28 @@ public final class BedWarsArenaBuilder {
 
         BedWarsLayout layout = new BedWarsLayout(new Location(w, BW_OX + 0.5, BASE_Y + 22, BW_OZ + 0.5));
 
-        // 3. Центральный Изумрудный остров (Мид, радиус 12)
-        buildIslandDisk(w, BW_OX, BASE_Y, BW_OZ, 12, 9, Material.STONE_BRICKS, Material.DEEPSLATE_BRICKS, Material.EMERALD_BLOCK);
-        // Декор центра: 4 колонны + 4 изумрудных генератора
+        // 3. Центральный Изумрудный остров (Мид, радиус 12) в выбранной теме
+        buildIslandDisk(w, BW_OX, BASE_Y, BW_OZ, 12, 9, theme.topBlock, theme.subBlock, theme.accentBlock);
+        Material pillarMat = switch (theme) {
+            case WINTER_VILLAGE -> Material.SPRUCE_LOG;
+            case SKY_CASTLES -> Material.QUARTZ_PILLAR;
+            case MAGMA_BASTIONS -> Material.POLISHED_BASALT;
+        };
+        // Декор центра: 4 колонны + крыша-перемычка + 4 изумрудных генератора
         int[][] midPillars = {{-5, -5}, {5, -5}, {-5, 5}, {5, 5}};
         for (int[] p : midPillars) {
             for (int dy = 1; dy <= 6; dy++) {
-                w.getBlockAt(BW_OX + p[0], BASE_Y + dy, BW_OZ + p[1]).setType(Material.QUARTZ_PILLAR, false);
+                w.getBlockAt(BW_OX + p[0], BASE_Y + dy, BW_OZ + p[1]).setType(pillarMat, false);
             }
-            w.getBlockAt(BW_OX + p[0], BASE_Y + 7, BW_OZ + p[1]).setType(Material.SEA_LANTERN, false);
+            w.getBlockAt(BW_OX + p[0], BASE_Y + 7, BW_OZ + p[1]).setType(theme.lightBlock, false);
         }
+        for (int i = -4; i <= 4; i++) {
+            w.getBlockAt(BW_OX + i, BASE_Y + 6, BW_OZ - 5).setType(theme.accentBlock, false);
+            w.getBlockAt(BW_OX + i, BASE_Y + 6, BW_OZ + 5).setType(theme.accentBlock, false);
+            w.getBlockAt(BW_OX - 5, BASE_Y + 6, BW_OZ + i).setType(theme.accentBlock, false);
+            w.getBlockAt(BW_OX + 5, BASE_Y + 6, BW_OZ + i).setType(theme.accentBlock, false);
+        }
+        w.getBlockAt(BW_OX, BASE_Y, BW_OZ).setType(theme.lightBlock, false);
         int[][] emCoords = {{0, -6}, {0, 6}, {6, 0}, {-6, 0}};
         for (int[] ec : emCoords) {
             w.getBlockAt(BW_OX + ec[0], BASE_Y, BW_OZ + ec[1]).setType(Material.EMERALD_BLOCK, false);
@@ -143,9 +159,9 @@ public final class BedWarsArenaBuilder {
         for (int[] d : DIAMOND_DIRS) {
             int dx = BW_OX + d[0];
             int dz = BW_OZ + d[1];
-            buildIslandDisk(w, dx, BASE_Y, dz, 5, 6, Material.SMOOTH_QUARTZ, Material.DEEPSLATE_TILES, Material.DIAMOND_BLOCK);
+            buildIslandDisk(w, dx, BASE_Y, dz, 5, 6, theme.topBlock, theme.subBlock, Material.DIAMOND_BLOCK);
             w.getBlockAt(dx, BASE_Y, dz).setType(Material.DIAMOND_BLOCK, false);
-            w.getBlockAt(dx, BASE_Y + 4, dz).setType(Material.SEA_LANTERN, false);
+            w.getBlockAt(dx, BASE_Y + 4, dz).setType(theme.lightBlock, false);
             layout.diamondGens.add(new Location(w, dx + 0.5, BASE_Y + 1.2, dz + 0.5));
         }
 
@@ -162,8 +178,8 @@ public final class BedWarsArenaBuilder {
             int sideX = -dirZ;
             int sideZ = dirX;
 
-            // Платформа базы (радиус 7)
-            buildIslandDisk(w, bx, BASE_Y, bz, 7, 8, Material.SMOOTH_STONE, Material.STONE_BRICKS, team.concrete);
+            // Платформа базы (радиус 7) в выбранной теме
+            buildIslandDisk(w, bx, BASE_Y, bz, 7, 8, theme.topBlock, theme.subBlock, team.concrete);
             // Цветная окантовка по краю
             for (int x = -7; x <= 7; x++) {
                 for (int z = -7; z <= 7; z++) {
