@@ -1,8 +1,8 @@
 name: KolbidjonLimboPlugin
-version: 3.3.1
+version: 3.4.0
 main: com.novisvet.limbo.KolbidjonLimboPlugin
 api-version: '1.21'
-description: "Лимбо-хаб с 13 мини-играми и 4 реальными скачанными картами паркура/дроппера (Parkour Pyramid, Parkour Spiral 3, Parkour Town, The Drop 2) без конфликтов."
+description: "Лимбо-хаб с 13 мини-играми и 5 реальными скачанными картами паркура/дроппера (Parkour Pyramid, Parkour Spiral 3, Parkour Town, The Easiest Dropper, The Drop 2) без конфликтов."
 commands:
   back:
     description: Вернуться на основной сервер
@@ -40,8 +40,8 @@ commands:
     usage: /spleef
     aliases: [сплиф]
   parkour:
-    description: Меню всех 4 реальных карт паркура и дроппера (Пирамида, Spiral 3, Town, The Drop 2)
-    usage: /parkour [menu|pyramid|spiral|town|dropper|reset]
+    description: Меню всех 5 реальных карт паркура и дроппера (Пирамида, Spiral 3, Town, Easiest Dropper, The Drop 2)
+    usage: /parkour [menu|pyramid|spiral|town|easydropper|dropper|reset]
     aliases: [паркур]
   spiral:
     description: Реальная карта Parkour Spiral 3 (Hielke Maps, без конфликтов с Пирамидой)
@@ -52,9 +52,13 @@ commands:
     usage: /town [reset]
     aliases: [таун]
   dropper:
-    description: Реальная карта Дроппера «The Drop 2» (Chocobodo, 10 уровней, Y=313 → -63)
-    usage: /dropper [1-10|menu|reset]
+    description: Реальная карта Дроппера «The Drop 2» (Chocobodo, 10 уровней, Y=313 → -63) или /dropper easy
+    usage: /dropper [1-10|menu|reset|easy]
     aliases: [дроппер, drop]
+  easydropper:
+    description: Лёгкая реальная карта Дроппера «The Easiest Dropper» (10 лёгких уровней)
+    usage: /easydropper [1-10|menu|reset]
+    aliases: [edrop, edropper, легкийдроппер]
   cp:
     description: Чекпоинты Паркура (вернуться / сохранить / сбросить)
     usage: /cp [set|reset]

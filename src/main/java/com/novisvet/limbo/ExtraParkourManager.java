@@ -279,7 +279,11 @@ public class ExtraParkourManager implements Listener {
                 "§7Реальная карта Hielke Maps — вертикальный город!",
                 "§7Высота подъёма до Y=320, свои чекпоинты",
                 "§7Полностью изолирована от Пирамиды!", "", "§a▸ Играть (/town)"));
-        inv.setItem(14, menuItem(Material.WATER_BUCKET, "§b§l⬇ The Drop 2 (Дроппер)",
+        inv.setItem(14, menuItem(Material.FEATHER, "§a§l🪶 The Easiest Dropper §7(Лёгкий)",
+                "§7Реальная лёгкая карта — 10 ярких уровней!",
+                "§7GLaDOS, Игровой ПК, Солнечная Система, Радуга...",
+                "§7Большие бассейны, ноль конфликтов!", "", "§a▸ Играть (/easydropper)"));
+        inv.setItem(15, menuItem(Material.WATER_BUCKET, "§b§l⬇ The Drop 2 §7(Классика)",
                 "§7Реальная карта Chocobodo — 10 уровней (370 бл.)!",
                 "§7Trees, Rainbow, Redstone, Nether, Ocean, End...",
                 "§7Ноль датапаков, ноль конфликтов!", "", "§a▸ Играть (/dropper)"));
@@ -560,7 +564,8 @@ public class ExtraParkourManager implements Listener {
             case 10 -> hub.joinParkour(p, false);
             case 11 -> joinMap(p, ParkourMap.SPIRAL_3, false);
             case 12 -> joinMap(p, ParkourMap.TOWN, false);
-            case 14 -> { if (dropper != null) dropper.joinDropper(p); }
+            case 14 -> { if (dropper != null) dropper.joinEasyDropper(p); }
+            case 15 -> { if (dropper != null) dropper.joinDropper(p); }
             case 22 -> hub.openGamesMenu(p);
         }
     }

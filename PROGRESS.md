@@ -7,10 +7,15 @@
 ---
 
 ## Текущий статус
-- **Сборка:** `KolbidjonLimboPlugin v3.3.1` (`219,800` байт) — 13 мини-игр + **4 реальные скачанные карты** паркура и дроппера: **Parkour Pyramid**, **Parkour Spiral 3**, **Parkour Town** и **The Drop 2**.
-- **Команды:** `/games`, `/back [force]`, `/stay`, `/bw`, `/sw`, `/hs`, `/gifts`, `/cookie`, `/bridge`, `/gravity`, `/tntrun`, `/spleef`, `/sumo`, `/mace`, `/parkour [menu|pyramid|spiral|town|dropper|reset]`, `/spiral [reset]`, `/town [reset]`, `/dropper [1-10|menu|reset]`, `/cp [set|reset]`.
+- **Сборка:** `KolbidjonLimboPlugin v3.4.0` — 13 мини-игр + **5 реальных скачанных карт** паркура и дроппера: **Parkour Pyramid**, **Parkour Spiral 3**, **Parkour Town**, **The Easiest Dropper** и **The Drop 2**.
+- **Команды:** `/games`, `/back [force]`, `/stay`, `/bw`, `/sw`, `/hs`, `/gifts`, `/cookie`, `/bridge`, `/gravity`, `/tntrun`, `/spleef`, `/sumo`, `/mace`, `/parkour [menu|pyramid|spiral|town|easydropper|dropper|reset]`, `/spiral [reset]`, `/town [reset]`, `/easydropper [1-10|menu|reset]`, `/dropper [1-10|menu|reset|easy]`, `/cp [set|reset]`.
 
 ## Выполненные этапы
+- **2026-12-19 — Лёгкая реальная карта Дроппера «The Easiest Dropper» (v3.4.0):**
+  - Добавлена вторая реальная карта дроппера **`The Easiest Dropper`** (`world_dropper_easiest`, вырезаны только 1 157 нужных чанков — всего `5.56 MB`, обезврежено `115` командных блоков, 0 датапаков).
+  - **10 лёгких ярких уровней:** Радужный Тоннель (с авто-окном 3×3 и порталом в 2-ю шахту), GLaDOS, Игровой ПК, Маленький Мир, Метрополис, Солнечная Система, Незер, Пиксель-Арт, Анатомия (без воды, как в оригинале) и Радуга.
+  - Команды `/easydropper [1-10|menu|reset]` (алиасы `/edrop`, `/edropper`, `/легкийдроппер`), `/dropper easy`, `/parkour easydropper`, кнопка в `/parkour menu` (слот 14) и переключатель карт в `/dropper menu` (слот 22), независимый прогресс (`<uuid>:easiest`).
+  - TDD: расширен `ExtraParkourCheck`, пройдены **8/8 автотестов**.
 - **2026-12-19 — Фикс конвертации карт 26.3 → 26.2 и механик паркура/дроппера (v3.3.1):**
   - **Полная конвертация NBT `BlockState` (`26.3` `DataVersion=5023` → `26.2` `DataVersion=4903`)** для `world_parkour_spiral3` (`5 397` чанков/сущностей) и `world_parkour_town` (`5 131` чанк/сущность): `261 389` записей `palette`, `block_state` и `DisplayState` переведены из нового формата 26.3 (`TAG_String` / `{"": ...}` / `{id, properties}`) в формат 26.2 (`{Name, Properties}`), `verify_errors = 0`. Исправлена пустота блоков и спам `Recoverable errors` / `Invalid block entity` в логах.
   - **ExtraParkourManager:** исправлен спавн `Parkour Town` (`0.5, 52.0, -14.5` попадало в воду `z=-15` → перенесено на `0.5, 52.0, -13.5`, песок перед стартовой плитой); добавлены все **24 оригинальные зоны сброса левитации** (`SPIRAL3_CLEAR_ZONES`) из `map_commands.mcfunction` `Parkour Spiral 3`.

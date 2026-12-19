@@ -180,7 +180,7 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
         Bukkit.getPluginManager().registerEvents(uniqueGames, this);
         Bukkit.getPluginManager().registerEvents(dropper, this);
         Bukkit.getPluginManager().registerEvents(extraParkour, this);
-        for (String c : new String[]{"back", "stay", "games", "skywars", "bedwars", "tntrun", "sumo", "mace", "spleef", "parkour", "spiral", "town", "dropper", "cp", "cookie", "gravity", "gifts", "bridge", "hideseek", "limborestart"}) {
+        for (String c : new String[]{"back", "stay", "games", "skywars", "bedwars", "tntrun", "sumo", "mace", "spleef", "parkour", "spiral", "town", "dropper", "easydropper", "cp", "cookie", "gravity", "gifts", "bridge", "hideseek", "limborestart"}) {
             if (getCommand(c) != null) {
                 getCommand(c).setExecutor(this);
                 getCommand(c).setTabCompleter(this);
@@ -538,6 +538,10 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
                     dropper.joinDropper(p);
                     return true;
                 }
+                if (sub.equals("easydropper") || sub.equals("easy") || sub.equals("edrop") || sub.equals("легкий")) {
+                    dropper.joinEasyDropper(p);
+                    return true;
+                }
                 if (sub.equals("spiral") || sub.equals("spiral3") || sub.equals("спираль")) {
                     extraParkour.joinMap(p, ExtraParkourManager.ParkourMap.SPIRAL_3, false);
                     return true;
@@ -564,7 +568,9 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
             return true;
         }
         if (cmd.equals("dropper")) {
-            if (args.length > 0 && (args[0].equalsIgnoreCase("menu") || args[0].equalsIgnoreCase("уровни"))) {
+            if (args.length > 0 && (args[0].equalsIgnoreCase("easy") || args[0].equalsIgnoreCase("легкий"))) {
+                dropper.joinEasyDropper(p);
+            } else if (args.length > 0 && (args[0].equalsIgnoreCase("menu") || args[0].equalsIgnoreCase("уровни"))) {
                 dropper.openLevelMenu(p);
             } else if (args.length > 0 && (args[0].equalsIgnoreCase("reset") || args[0].equalsIgnoreCase("сброс"))) {
                 dropper.joinDropper(p, 1, true);
@@ -573,10 +579,27 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
                 if (lvl > 0) {
                     dropper.joinDropper(p, lvl, false);
                 } else {
-                    p.sendMessage("§eИспользование: §f/dropper [1-10|menu|reset]");
+                    p.sendMessage("§eИспользование: §f/dropper [1-10|menu|reset|easy] §7или §f/easydropper");
                 }
             } else {
                 dropper.joinDropper(p);
+            }
+            return true;
+        }
+        if (cmd.equals("easydropper")) {
+            if (args.length > 0 && (args[0].equalsIgnoreCase("menu") || args[0].equalsIgnoreCase("уровни"))) {
+                dropper.openLevelMenu(p, DropperManager.DropperMap.EASIEST);
+            } else if (args.length > 0 && (args[0].equalsIgnoreCase("reset") || args[0].equalsIgnoreCase("сброс"))) {
+                dropper.joinEasyDropper(p, 1, true);
+            } else if (args.length > 0) {
+                int lvl = DropperManager.parseLevelArg(args[0]);
+                if (lvl > 0) {
+                    dropper.joinEasyDropper(p, lvl, false);
+                } else {
+                    p.sendMessage("§eИспользование: §f/easydropper [1-10|menu|reset]");
+                }
+            } else {
+                dropper.joinEasyDropper(p);
             }
             return true;
         }
@@ -621,9 +644,10 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
             case "skywars" -> List.of("oriental", "bones", "spire", "classic", "mario", "random", "start");
             case "bedwars" -> List.of("winter", "castle", "magma", "start");
             case "tntrun", "spleef", "cookie", "gravity", "gifts", "bridge", "hideseek" -> List.of("start");
-            case "parkour" -> List.of("menu", "pyramid", "spiral", "town", "dropper", "reset");
+            case "parkour" -> List.of("menu", "pyramid", "spiral", "town", "easydropper", "dropper", "reset");
             case "spiral", "town" -> List.of("reset");
-            case "dropper" -> List.of("menu", "reset", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+            case "dropper" -> List.of("menu", "easy", "reset", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+            case "easydropper" -> List.of("menu", "reset", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
             case "cp" -> List.of("set", "reset");
             case "back" -> List.of("force");
             default -> Collections.emptyList();

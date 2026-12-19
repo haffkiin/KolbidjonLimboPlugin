@@ -100,6 +100,36 @@ public class ExtraParkourCheck {
         assertTrue(MinigamesManager.needsSafeJoinRecovery("world_dropper_thedrop2", false),
                 "Relog inside The Drop 2 safely recovers");
 
+        // 7. Easy Dropper map catalog (The Easiest Dropper — 10 real easy levels)
+        assertEquals("world_dropper_easiest", DropperManager.EASY_WORLD_NAME, "The Easiest Dropper world name");
+        assertEquals(10, DropperManager.EASY_LEVELS.size(), "The Easiest Dropper has 10 real levels");
+        assertEquals(1009.5, DropperManager.EASY_LEVELS.get(0).spawnX(), "Easy L1 spawnX");
+        assertEquals(2000.5, DropperManager.EASY_LEVELS.get(1).spawnX(), "Easy L2 GLaDOS spawnX");
+        assertEquals(616.5, DropperManager.EASY_LEVELS.get(9).spawnX(), "Easy L10 Rainbow spawnX");
+        // Water-based level win (L2 GLaDOS: win=(1994,101,88,r=16,water=true))
+        assertEquals(DropperManager.DropOutcome.WIN_LEVEL,
+                DropperManager.evaluateEasyDropOutcome(DropperManager.EASY_LEVELS.get(1), 1994.0, 101.0, 88.0, true, false),
+                "Touching water inside GLaDOS finish radius wins");
+        assertEquals(DropperManager.DropOutcome.FALLING,
+                DropperManager.evaluateEasyDropOutcome(DropperManager.EASY_LEVELS.get(1), 1994.0, 101.0, 88.0, false, false),
+                "Being near GLaDOS finish without water does not win");
+        // Non-water level win (L9 Anatomy: win=(16,2,-536,r=20,water=false))
+        assertEquals(DropperManager.DropOutcome.WIN_LEVEL,
+                DropperManager.evaluateEasyDropOutcome(DropperManager.EASY_LEVELS.get(8), 16.0, 2.5, -536.0, false, false),
+                "Reaching bottom of Anatomy without water wins");
+        assertEquals(DropperManager.DropOutcome.FAIL,
+                DropperManager.evaluateEasyDropOutcome(DropperManager.EASY_LEVELS.get(1), 2000.0, 180.0, 98.0, false, true),
+                "Fall damage in Easy Dropper fails");
+        assertEquals(DropperManager.DropOutcome.FAIL,
+                DropperManager.evaluateEasyDropOutcome(DropperManager.EASY_LEVELS.get(1), 2000.0, -5.0, 98.0, false, false),
+                "Falling into void in Easy Dropper fails");
+        assertTrue(DropperManager.isEasyLevel1Portal(1009.0, 3.0, 468.0),
+                "Easy L1 bottom portal triggers at (1009, 3, 468)");
+        assertTrue(!DropperManager.isEasyLevel1Portal(1009.0, 120.0, 468.0),
+                "Easy L1 portal does not trigger mid-air");
+        assertTrue(MinigamesManager.needsSafeJoinRecovery("world_dropper_easiest", false),
+                "Relog inside The Easiest Dropper safely recovers");
+
         System.out.println("ExtraParkourCheck PASSED!");
     }
 }
