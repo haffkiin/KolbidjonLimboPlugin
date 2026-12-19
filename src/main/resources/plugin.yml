@@ -1,5 +1,5 @@
 name: KolbidjonLimboPlugin
-version: 3.3.0
+version: 3.3.1
 main: com.novisvet.limbo.KolbidjonLimboPlugin
 api-version: '1.21'
 description: "Лимбо-хаб с 13 мини-играми и 4 реальными скачанными картами паркура/дроппера (Parkour Pyramid, Parkour Spiral 3, Parkour Town, The Drop 2) без конфликтов."

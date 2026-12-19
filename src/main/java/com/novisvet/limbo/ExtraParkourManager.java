@@ -64,7 +64,7 @@ public class ExtraParkourManager implements Listener {
         SPIRAL_3("spiral3", "world_parkour_spiral3", "§d🌀 Parkour Spiral 3",
                 1.5, -61.0, 60.5, 0.0f, 10.0f, -64.0, Material.AMETHYST_CLUSTER),
         TOWN("town", "world_parkour_town", "§a🏙 Parkour Town",
-                0.5, 52.0, -14.5, 0.0f, 10.0f, 35.0, Material.BRICKS);
+                0.5, 52.0, -13.5, 0.0f, 10.0f, 35.0, Material.BRICKS);
 
         public final String id;
         public final String worldName;
@@ -147,6 +147,34 @@ public class ExtraParkourManager implements Listener {
             EffectZone.fromMc(20, 264, 131, 0, 6, 0, ZoneEffect.LEVITATION, 8)
     );
 
+    // Оригинальные 24 зоны сброса левитации из Parkour Spiral 3 (effect clear ... levitation)
+    public static final List<EffectZone> SPIRAL3_CLEAR_ZONES = List.of(
+            EffectZone.fromMc(26, -28, 92, 3, 3, 3, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(28, -34, 95, -1, 3, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-28, 8, 91, 0, -3, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-30, 20, 92, 2, 2, -2, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-35, 18, 107, -3, 3, -3, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-35, 11, 105, 0, 2, 1, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-26, 44, 72, 0, -2, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-27, 36, 73, -1, -1, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-28, 36, 72, 0, -1, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-7, 75, 64, -2, 2, 2, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-7, 60, 64, 0, 12, 2, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-7, 60, 66, -1, 4, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-7, 60, 64, -1, 4, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(28, 109, 76, 0, 10, -2, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(29, 109, 76, 1, 10, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(30, 119, 76, 0, -3, -2, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(30, 119, 74, -2, -3, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(28, 121, 76, 2, 0, -2, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-19, 125, 65, -2, 3, 2, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(-20, 111, 67, 0, 2, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(17, 161, 79, 0, 3, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(16, 161, 80, 0, 3, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(17, 168, 80, 0, 0, 0, ZoneEffect.LEVITATION, 0),
+            EffectZone.fromMc(21, 273, 130, -2, 3, 2, ZoneEffect.LEVITATION, 0)
+    );
+
     private static class ParkourMenuHolder implements InventoryHolder {
         @Override public Inventory getInventory() { return null; }
     }
@@ -177,6 +205,17 @@ public class ExtraParkourManager implements Listener {
             if (zBox.contains(x, y, z)) return zBox;
         }
         return null;
+    }
+
+    public static boolean shouldClearSpiral3Levitation(double x, double y, double z) {
+        for (EffectZone zBox : SPIRAL3_CLEAR_ZONES) {
+            if (zBox.contains(x, y, z)) return true;
+        }
+        return false;
+    }
+
+    public static boolean shouldSkipMovementChecks(GameMode gm) {
+        return gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR;
     }
 
     public static boolean isTownTeleportPad(double x, double y, double z) {
@@ -400,6 +439,7 @@ public class ExtraParkourManager implements Listener {
         Player p = e.getPlayer();
         UUID id = p.getUniqueId();
         if (hub.getPlayerMode(id) != MinigamesManager.Mode.EXTRA_PARKOUR) return;
+        if (shouldSkipMovementChecks(p.getGameMode())) return;
         ParkourMap map = activeMap.get(id);
         Location to = e.getTo();
         if (map == null || to == null) return;
@@ -410,8 +450,11 @@ public class ExtraParkourManager implements Listener {
             return;
         }
 
-        // 2. Оригинальные зоны левитации / плавного падения Spiral 3
+        // 2. Оригинальные зоны левитации / плавного падения и сброса левитации Spiral 3
         if (map == ParkourMap.SPIRAL_3) {
+            if (shouldClearSpiral3Levitation(to.getX(), to.getY(), to.getZ())) {
+                p.removePotionEffect(PotionEffectType.LEVITATION);
+            }
             EffectZone z = matchSpiral3Zone(to.getX(), to.getY(), to.getZ());
             if (z != null) {
                 PotionEffectType type = z.effect() == ZoneEffect.SLOW_FALLING

@@ -7,10 +7,15 @@
 ---
 
 ## Текущий статус
-- **Сборка:** `KolbidjonLimboPlugin v3.3.0` (`218,757` байт) — 13 мини-игр + **4 реальные скачанные карты** паркура и дроппера: **Parkour Pyramid**, **Parkour Spiral 3**, **Parkour Town** и **The Drop 2**.
+- **Сборка:** `KolbidjonLimboPlugin v3.3.1` (`219,626` байт) — 13 мини-игр + **4 реальные скачанные карты** паркура и дроппера: **Parkour Pyramid**, **Parkour Spiral 3**, **Parkour Town** и **The Drop 2**.
 - **Команды:** `/games`, `/back [force]`, `/stay`, `/bw`, `/sw`, `/hs`, `/gifts`, `/cookie`, `/bridge`, `/gravity`, `/tntrun`, `/spleef`, `/sumo`, `/mace`, `/parkour [menu|pyramid|spiral|town|dropper|reset]`, `/spiral [reset]`, `/town [reset]`, `/dropper [1-10|menu|reset]`, `/cp [set|reset]`.
 
 ## Выполненные этапы
+- **2026-12-19 — Фикс конвертации карт 26.3 → 26.2 и механик паркура/дроппера (v3.3.1):**
+  - **Полная конвертация NBT `BlockState` (`26.3` `DataVersion=5023` → `26.2` `DataVersion=4903`)** для `world_parkour_spiral3` (`5 397` чанков/сущностей) и `world_parkour_town` (`5 131` чанк/сущность): `261 389` записей `palette`, `block_state` и `DisplayState` переведены из нового формата 26.3 (`TAG_String` / `{"": ...}` / `{id, properties}`) в формат 26.2 (`{Name, Properties}`), `verify_errors = 0`. Исправлена пустота блоков и спам `Recoverable errors` / `Invalid block entity` в логах.
+  - **ExtraParkourManager:** исправлен спавн `Parkour Town` (`0.5, 52.0, -14.5` попадало в воду `z=-15` → перенесено на `0.5, 52.0, -13.5`, песок перед стартовой плитой); добавлены все **24 оригинальные зоны сброса левитации** (`SPIRAL3_CLEAR_ZONES`) из `map_commands.mcfunction` `Parkour Spiral 3`.
+  - **ExtraParkourManager & DropperManager:** игроки в `CREATIVE`/`SPECTATOR` (`shouldSkipMovementChecks`) больше не телепортируются проверками паркура/дроппера.
+  - TDD: расширены `ExtraParkourCheck` и `DropperCheck`, пройдены **8/8 автотестов**.
 - **2026-12-19 — Реальные скачанные карты «The Drop 2», «Parkour Spiral 3» и «Parkour Town» (v3.3.0):**
   - Скачаны оригинальные карты из интернета: **The Drop 2** (Chocobodo, `minecraftmaps.com`, 10 уровней высотой `Y=313 → -63`), **Parkour Spiral 3** и **Parkour Town** (официальный `hielkemaps.com`).
   - **Полная защита от конфликтов с Parkour Pyramid:** из `Spiral 3` и `Town` полностью вырезаны конфликтующие датапаки `main:`; во всех 3 мирах перед загрузкой очищены строки `Command` у командных блоков прямо в `.mca` (102 + 87 + 44 = **233 блока обезврежены**, 0 осталось) + страховка в `ChunkLoadEvent`.

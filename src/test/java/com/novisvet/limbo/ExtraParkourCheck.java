@@ -24,12 +24,31 @@ public class ExtraParkourCheck {
         assertEquals("world_parkour_town", ExtraParkourManager.ParkourMap.TOWN.worldName, "Town world name");
         assertTrue(!ExtraParkourManager.ParkourMap.SPIRAL_3.worldName.equals("world_parkour"), "Must not collide with Parkour Pyramid");
         assertTrue(!ExtraParkourManager.ParkourMap.TOWN.worldName.equals("world_parkour"), "Must not collide with Parkour Pyramid");
+        // Parkour Town spawn must land on sand block (0, 52, -14) -> center (0.5, 52.0, -13.5), NOT in water at z=-15!
+        assertEquals(0.5, ExtraParkourManager.ParkourMap.TOWN.startX, "Town startX on sand block 0");
+        assertEquals(52.0, ExtraParkourManager.ParkourMap.TOWN.startY, "Town startY");
+        assertEquals(-13.5, ExtraParkourManager.ParkourMap.TOWN.startZ, "Town startZ on sand block -14 (not water -15)");
 
-        // 2. Spiral 3 real effect boxes (10 zones)
+        // 2. Spiral 3 real effect boxes (10 give zones + 24 clear zones from map_commands.mcfunction)
         assertEquals(10, ExtraParkourManager.SPIRAL3_ZONES.size(), "Spiral 3 must have 10 real effect boxes");
+        assertEquals(24, ExtraParkourManager.SPIRAL3_CLEAR_ZONES.size(), "Spiral 3 must have 24 real levitation clear boxes");
         ExtraParkourManager.EffectZone z1 = ExtraParkourManager.matchSpiral3Zone(27.5, -32.0, 93.5);
         assertTrue(z1 != null && z1.effect() == ExtraParkourManager.ZoneEffect.LEVITATION && z1.amplifier() == 3,
                 "First levitation shaft at (27.5,-32,93.5)");
+        assertTrue(ExtraParkourManager.shouldClearSpiral3Levitation(27.5, -27.0, 93.5),
+                "Clear levitation box above first shaft");
+        assertTrue(ExtraParkourManager.shouldClearSpiral3Levitation(-29.5, 21.0, 91.5),
+                "Clear levitation box above dripstone shaft");
+        assertTrue(ExtraParkourManager.shouldClearSpiral3Levitation(20.5, 274.0, 131.5),
+                "Clear levitation box above wool houses shaft");
+        assertTrue(!ExtraParkourManager.shouldClearSpiral3Levitation(0.0, 100.0, 0.0),
+                "Random empty position must not match clear zone");
+        assertTrue(ExtraParkourManager.shouldSkipMovementChecks(org.bukkit.GameMode.CREATIVE),
+                "Creative admin should not be teleported by parkour checks");
+        assertTrue(ExtraParkourManager.shouldSkipMovementChecks(org.bukkit.GameMode.SPECTATOR),
+                "Spectator should not be teleported by parkour checks");
+        assertTrue(!ExtraParkourManager.shouldSkipMovementChecks(org.bukkit.GameMode.ADVENTURE),
+                "Adventure player must have parkour checks enabled");
         ExtraParkourManager.EffectZone slow = ExtraParkourManager.matchSpiral3Zone(-18.5, 40.0, 70.5);
         assertTrue(slow != null && slow.effect() == ExtraParkourManager.ZoneEffect.SLOW_FALLING && slow.amplifier() == 1,
                 "Slow falling zone at (-18.5,40,70.5)");

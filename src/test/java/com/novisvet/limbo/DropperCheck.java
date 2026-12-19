@@ -151,10 +151,16 @@ public class DropperCheck {
         assertTrue(MinigamesManager.needsSafeJoinRecovery("world_minigames", false),
                 "Relog inside world_minigames recovers cleanly to Parkour Pyramid");
 
-        // 7. Time formatting helper
+        // 7. Time formatting helper & admin gamemode bypass
         assertEquals("00:42", DropperManager.formatTimeMs(42_300L), "Format 42.3s");
         assertEquals("02:05", DropperManager.formatTimeMs(125_900L), "Format 125.9s");
         assertEquals("—", DropperManager.formatTimeMs(0L), "Format unset record");
+        assertTrue(DropperManager.shouldSkipMovementChecks(org.bukkit.GameMode.CREATIVE),
+                "Creative admin should not trigger dropper fail/win");
+        assertTrue(DropperManager.shouldSkipMovementChecks(org.bukkit.GameMode.SPECTATOR),
+                "Spectator should not trigger dropper fail/win");
+        assertTrue(!DropperManager.shouldSkipMovementChecks(org.bukkit.GameMode.ADVENTURE),
+                "Adventure player must trigger dropper checks");
 
         System.out.println("DropperCheck PASSED!");
     }

@@ -185,6 +185,10 @@ public class DropperManager implements Listener {
         return String.format(Locale.US, "%02d:%02d", mins, secs);
     }
 
+    public static boolean shouldSkipMovementChecks(GameMode gm) {
+        return gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR;
+    }
+
     // ==================== Real World Loading ====================
 
     public boolean hasRealWorldOnDisk() {
@@ -428,6 +432,7 @@ public class DropperManager implements Listener {
     public void onMove(PlayerMoveEvent e) {
         Player p = e.getPlayer();
         if (hub.getPlayerMode(p.getUniqueId()) != MinigamesManager.Mode.DROPPER) return;
+        if (shouldSkipMovementChecks(p.getGameMode())) return;
         Location to = e.getTo();
         if (to == null) return;
 
