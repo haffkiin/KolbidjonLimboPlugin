@@ -87,7 +87,7 @@ import java.util.UUID;
 public class MinigamesManager implements Listener {
 
     public enum Mode {
-        PARKOUR, DROPPER, SKYWARS, BEDWARS, TNTRUN, SUMO, MACE_FFA, SPLEEF,
+        PARKOUR, EXTRA_PARKOUR, DROPPER, SKYWARS, BEDWARS, TNTRUN, SUMO, MACE_FFA, SPLEEF,
         COOKIE_MILK, GRAVITY_SWAP, GIFT_HEIST, GLASS_BRIDGE, HIDE_SEEK
     }
 
@@ -178,6 +178,7 @@ public class MinigamesManager implements Listener {
     private CookieMilkGame cookieMilk;
     private UniqueMinigamesManager uniqueGames;
     private DropperManager dropper;
+    private ExtraParkourManager extraParkour;
     private final LobbyConfig lobbyConfig = new LobbyConfig();
     private final SkyWarsWorldManager swWorlds = new SkyWarsWorldManager(this);
 
@@ -195,6 +196,10 @@ public class MinigamesManager implements Listener {
 
     public void setDropperManager(DropperManager dr) {
         this.dropper = dr;
+    }
+
+    public void setExtraParkourManager(ExtraParkourManager ep) {
+        this.extraParkour = ep;
     }
 
     public LobbyConfig getLobbyConfig() {
@@ -255,6 +260,10 @@ public class MinigamesManager implements Listener {
             Mode m = playerMode.getOrDefault(id, Mode.PARKOUR);
             if (m == Mode.DROPPER) {
                 if (dropper != null) dropper.updateScoreboard(p);
+                continue;
+            }
+            if (m == Mode.EXTRA_PARKOUR) {
+                if (extraParkour != null) extraParkour.updateScoreboard(p);
                 continue;
             }
             if (m == Mode.PARKOUR || m == Mode.COOKIE_MILK || m == Mode.GRAVITY_SWAP
@@ -512,9 +521,10 @@ public class MinigamesManager implements Listener {
                 "§7Ищи подарки по Зимнему городу за 90 сек!",
                 "§7Обычные +1, Ледяные +2 + Скорость, Золотые +3!",
                 "§7Игроков: §f" + giftCount + " §8| §7Мин: §e" + lobbyConfig.getMinPlayers("gifts"), "", "§a▸ Нажмите, чтобы играть (/gifts)"));
-        inv.setItem(14, menuItem(Material.LADDER, "§e§l🏔 Паркур-Пирамида",
-                "§735+ комнат с автосохранением чекпоинтов!",
-                "§7Игроков: §f" + countInMode(Mode.PARKOUR), "", "§a▸ Нажмите, чтобы перейти (/parkour)"));
+        inv.setItem(14, menuItem(Material.LADDER, "§e§l🏔 Паркур §7(3 реальные карты)",
+                "§7Пирамида, Spiral 3 и Parkour Town!",
+                "§7Каждая карта изолирована без конфликтов.",
+                "§7Игроков: §f" + (countInMode(Mode.PARKOUR) + countInMode(Mode.EXTRA_PARKOUR)), "", "§a▸ Нажмите — выбрать карту (/parkour menu)"));
         inv.setItem(15, menuItem(Material.COOKIE, "§6§l🍪 Новогодняя Печенька",
                 "§7Пряничная Деревня! Дёргай рычаг и успей",
                 "§7набрать 100% молока! 🎅 Замри / ☕ Какао x2!",
@@ -541,8 +551,8 @@ public class MinigamesManager implements Listener {
         inv.setItem(24, menuItem(Material.MACE, "§b§l🔨 Mace + Wind Charge FFA",
                 "§7Арена 26.2 с батутами и башнями!",
                 "§7Игроков: §f" + countInMode(Mode.MACE_FFA), "", "§a▸ Нажмите, чтобы играть (/mace)"));
-        inv.setItem(25, menuItem(Material.WATER_BUCKET, "§b§l⬇ Дроппер §7(10 уровней)",
-                "§7Отдельная карта паркура — 10 шахт!",
+        inv.setItem(25, menuItem(Material.WATER_BUCKET, "§b§l⬇ The Drop 2 §7(Дроппер, 10 ур.)",
+                "§7Реальная карта Chocobodo (Y=313 → -63)!",
                 "§7Полностью изолирована от Пирамиды.",
                 "§7Игроков: §f" + countInMode(Mode.DROPPER), "", "§a▸ Нажмите, чтобы прыгнуть (/dropper)"));
 
@@ -661,6 +671,9 @@ public class MinigamesManager implements Listener {
     }
 
     public void handleCheckpointCommand(Player p, String[] args) {
+        if (extraParkour != null && extraParkour.handleCheckpointCommand(p, args)) {
+            return;
+        }
         String sub = args.length > 0 ? args[0].toLowerCase(java.util.Locale.ROOT) : "back";
         if (sub.equals("reset") || sub.equals("сброс") || sub.equals("clear")) {
             joinParkour(p, true);
@@ -1530,6 +1543,9 @@ public class MinigamesManager implements Listener {
         if (dropper != null) {
             dropper.leavePlayer(p);
         }
+        if (extraParkour != null) {
+            extraParkour.leavePlayer(p);
+        }
         boolean wasInTnt = tntAlive.remove(id);
         tntParticipants.remove(id);
         boolean wasInSpleef = spleefAlive.remove(id);
@@ -1614,7 +1630,7 @@ public class MinigamesManager implements Listener {
                 case 11 -> openBwMapMenu(p);
                 case 12 -> { if (uniqueGames != null) uniqueGames.joinHideSeek(p); }
                 case 13 -> { if (uniqueGames != null) uniqueGames.joinGiftHeist(p); }
-                case 14 -> joinParkour(p);
+                case 14 -> { if (extraParkour != null) extraParkour.openParkourMenu(p); else joinParkour(p); }
                 case 15 -> { if (cookieMilk != null) cookieMilk.join(p); }
                 case 16 -> { if (uniqueGames != null) uniqueGames.joinGlassBridge(p); }
                 case 20 -> joinTntRun(p);

@@ -2,15 +2,21 @@
 
 Последнее обновление: **2026-12-19**  
 Репозиторий: `haffkiin/KolbidjonLimboPlugin` | Сервер: `hi4.qwertyx.host:27696` (Paper `26.2`)  
-Автотесты: `BedWarsCheck`, `DropperCheck`, `LimboAuditCheck`, `LimboPingCheck`, `LimboUpgradeCheck`, `MinigamesCheck`, `SkyWarsWorldCheck` — **7/7 PASS**
+Автотесты: `BedWarsCheck`, `DropperCheck`, `ExtraParkourCheck`, `LimboAuditCheck`, `LimboPingCheck`, `LimboUpgradeCheck`, `MinigamesCheck`, `SkyWarsWorldCheck` — **8/8 PASS**
 
 ---
 
 ## Текущий статус
-- **Сборка:** `KolbidjonLimboPlugin v3.2.0` (`196,738` байт) — 13 мини-игр, включая новую карту паркура **Дроппер (`/dropper`)** на 10 тематических шахт.
-- **Команды:** `/games`, `/back [force]`, `/stay`, `/bw`, `/sw`, `/hs`, `/gifts`, `/cookie`, `/bridge`, `/gravity`, `/tntrun`, `/spleef`, `/sumo`, `/mace`, `/parkour [reset|dropper]`, `/dropper [1-10|menu|reset]`, `/cp [set|reset]`.
+- **Сборка:** `KolbidjonLimboPlugin v3.3.0` (`218,757` байт) — 13 мини-игр + **4 реальные скачанные карты** паркура и дроппера: **Parkour Pyramid**, **Parkour Spiral 3**, **Parkour Town** и **The Drop 2**.
+- **Команды:** `/games`, `/back [force]`, `/stay`, `/bw`, `/sw`, `/hs`, `/gifts`, `/cookie`, `/bridge`, `/gravity`, `/tntrun`, `/spleef`, `/sumo`, `/mace`, `/parkour [menu|pyramid|spiral|town|dropper|reset]`, `/spiral [reset]`, `/town [reset]`, `/dropper [1-10|menu|reset]`, `/cp [set|reset]`.
 
 ## Выполненные этапы
+- **2026-12-19 — Реальные скачанные карты «The Drop 2», «Parkour Spiral 3» и «Parkour Town» (v3.3.0):**
+  - Скачаны оригинальные карты из интернета: **The Drop 2** (Chocobodo, `minecraftmaps.com`, 10 уровней высотой `Y=313 → -63`), **Parkour Spiral 3** и **Parkour Town** (официальный `hielkemaps.com`).
+  - **Полная защита от конфликтов с Parkour Pyramid:** из `Spiral 3` и `Town` полностью вырезаны конфликтующие датапаки `main:`; во всех 3 мирах перед загрузкой очищены строки `Command` у командных блоков прямо в `.mca` (102 + 87 + 44 = **233 блока обезврежены**, 0 осталось) + страховка в `ChunkLoadEvent`.
+  - **ExtraParkourManager:** загружает `world_parkour_spiral3` (все **10 оригинальных зон левитации и плавного падения** перенесены в Java!) и `world_parkour_town` (телепорт-пад и финиш `Y=320` в Java), отдельные чекпоинты `extra_parkour_checkpoints.yml`, свой Scoreboard, единое меню `/parkour menu` (слот 14 в `/games`).
+  - **DropperManager:** переведён на реальную карту `world_dropper_thedrop2` (все 10 точных координат спавна и кнопок `WARPED_BUTTON`, победа по воде на `Y <= -55` или по кнопке, ночное зрение, перехват `FALL`/`VOID` без экрана смерти, резервный откат на `DropperArenaBuilder`).
+  - TDD: добавлен `ExtraParkourCheck.java`, пройдены **8/8 автотестов**.
 - **2026-12-19 — Карта паркура «Дроппер» (`/dropper`) v3.2.0:**
   - Добавлена отдельная вертикальная карта паркура **Дроппер** (`DropperArenaBuilder`, `DropperManager`): 10 тематических шахт по 96 блоков высоты (от «Ледяного Колодца» до «Новогодней Звезды»), 4 чередующихся типа препятствий с гарантированным проходом, меню выбора уровня (`/dropper menu`), таймер забега и рекорды.
   - **Полная изоляция от Parkour Pyramid:** отдельные координаты (`world_minigames`, `X=5500`, шаг `Z=40`), ноль датапаков и командных блоков, собственный `Mode.DROPPER`, отдельный `dropper_progress.yml` (не затирает `parkour_checkpoints.yml`), собственный Scoreboard (скрывает `Level` Пирамиды), перехват `FALL`/`VOID` урона без экрана смерти и без телепорта на `0 81 13`, анти-чиз на промежуточных платформах, блокировка `Saturation` от датапака Пирамиды.

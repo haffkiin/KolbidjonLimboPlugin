@@ -71,6 +71,7 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
     private CookieMilkGame cookieMilk;
     private UniqueMinigamesManager uniqueGames;
     private DropperManager dropper;
+    private ExtraParkourManager extraParkour;
 
     public static boolean shouldAutoReturn(boolean waiting, boolean staying, boolean online, int consecutive, int required) {
         return shouldAutoReturn(waiting, staying, online, consecutive, required, false);
@@ -160,10 +161,12 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
         cookieMilk = new CookieMilkGame(this, minigames);
         uniqueGames = new UniqueMinigamesManager(this, minigames);
         dropper = new DropperManager(this, minigames);
+        extraParkour = new ExtraParkourManager(this, minigames, dropper);
         minigames.setBedWarsManager(bedWars);
         minigames.setCookieMilkGame(cookieMilk);
         minigames.setUniqueMinigames(uniqueGames);
         minigames.setDropperManager(dropper);
+        minigames.setExtraParkourManager(extraParkour);
         for (org.bukkit.World w : Bukkit.getWorlds()) {
             minigames.configureNoMobsWorld(w);
         }
@@ -174,7 +177,8 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
         Bukkit.getPluginManager().registerEvents(cookieMilk, this);
         Bukkit.getPluginManager().registerEvents(uniqueGames, this);
         Bukkit.getPluginManager().registerEvents(dropper, this);
-        for (String c : new String[]{"back", "stay", "games", "skywars", "bedwars", "tntrun", "sumo", "mace", "spleef", "parkour", "dropper", "cp", "cookie", "gravity", "gifts", "bridge", "hideseek", "limborestart"}) {
+        Bukkit.getPluginManager().registerEvents(extraParkour, this);
+        for (String c : new String[]{"back", "stay", "games", "skywars", "bedwars", "tntrun", "sumo", "mace", "spleef", "parkour", "spiral", "town", "dropper", "cp", "cookie", "gravity", "gifts", "bridge", "hideseek", "limborestart"}) {
             if (getCommand(c) != null) {
                 getCommand(c).setExecutor(this);
                 getCommand(c).setTabCompleter(this);
@@ -371,7 +375,7 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
             p.sendMessage("§7Команды: §e/games §7— мини-игры | §e/stay §7— пауза автовозврата | §a/back §7— на основной.");
         } else {
             waitingForMain.remove(id);
-            p.sendMessage("§6§l⚡ Лимбо-Хаб §8| §fОткройте §e/games §f(13 режимов: SkyWars, BedWars, Прятки, Паркур, Дроппер и др.)! Вернуться: §a/back");
+            p.sendMessage("§6§l⚡ Лимбо-Хаб §8| §fОткройте §e/games §f(13 режимов + 4 реальные карты паркура и дроппера)! Вернуться: §a/back");
         }
         updateBossBar();
     }
@@ -515,12 +519,39 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
             return true;
         }
         if (cmd.equals("parkour")) {
-            if (args.length > 0 && (args[0].equalsIgnoreCase("dropper") || args[0].equalsIgnoreCase("дроппер"))) {
-                dropper.joinDropper(p);
+            if (args.length > 0) {
+                String sub = args[0].toLowerCase(Locale.ROOT);
+                if (sub.equals("menu") || sub.equals("maps") || sub.equals("карты")) {
+                    extraParkour.openParkourMenu(p);
+                    return true;
+                }
+                if (sub.equals("dropper") || sub.equals("дроппер")) {
+                    dropper.joinDropper(p);
+                    return true;
+                }
+                if (sub.equals("spiral") || sub.equals("spiral3") || sub.equals("спираль")) {
+                    extraParkour.joinMap(p, ExtraParkourManager.ParkourMap.SPIRAL_3, false);
+                    return true;
+                }
+                if (sub.equals("town") || sub.equals("город")) {
+                    extraParkour.joinMap(p, ExtraParkourManager.ParkourMap.TOWN, false);
+                    return true;
+                }
+                boolean reset = sub.equals("reset") || sub.equals("сброс");
+                minigames.joinParkour(p, reset);
                 return true;
             }
+            minigames.joinParkour(p, false);
+            return true;
+        }
+        if (cmd.equals("spiral")) {
             boolean reset = args.length > 0 && (args[0].equalsIgnoreCase("reset") || args[0].equalsIgnoreCase("сброс"));
-            minigames.joinParkour(p, reset);
+            extraParkour.joinMap(p, ExtraParkourManager.ParkourMap.SPIRAL_3, reset);
+            return true;
+        }
+        if (cmd.equals("town")) {
+            boolean reset = args.length > 0 && (args[0].equalsIgnoreCase("reset") || args[0].equalsIgnoreCase("сброс"));
+            extraParkour.joinMap(p, ExtraParkourManager.ParkourMap.TOWN, reset);
             return true;
         }
         if (cmd.equals("dropper")) {
@@ -581,7 +612,8 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
             case "skywars" -> List.of("oriental", "bones", "spire", "classic", "mario", "random", "start");
             case "bedwars" -> List.of("winter", "castle", "magma", "start");
             case "tntrun", "spleef", "cookie", "gravity", "gifts", "bridge", "hideseek" -> List.of("start");
-            case "parkour" -> List.of("reset", "dropper");
+            case "parkour" -> List.of("menu", "pyramid", "spiral", "town", "dropper", "reset");
+            case "spiral", "town" -> List.of("reset");
             case "dropper" -> List.of("menu", "reset", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
             case "cp" -> List.of("set", "reset");
             case "back" -> List.of("force");

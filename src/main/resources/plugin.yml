@@ -1,8 +1,8 @@
 name: KolbidjonLimboPlugin
-version: 3.2.0
+version: 3.3.0
 main: com.novisvet.limbo.KolbidjonLimboPlugin
 api-version: '1.21'
-description: "Лимбо-хаб с 13 мини-играми (SkyWars 5 карт, BedWars 3 темы, Прятки, Охота за Подарками, Паркур-Пирамида, Дроппер, Печенька, Хрустальный Мост, TNT Run, Spleef, Грави-Шторм, Sumo, Mace FFA) и автовозвратом на основной сервер."
+description: "Лимбо-хаб с 13 мини-играми и 4 реальными скачанными картами паркура/дроппера (Parkour Pyramid, Parkour Spiral 3, Parkour Town, The Drop 2) без конфликтов."
 commands:
   back:
     description: Вернуться на основной сервер
@@ -40,11 +40,19 @@ commands:
     usage: /spleef
     aliases: [сплиф]
   parkour:
-    description: Вернуться в Паркур-Пирамиду на свой чекпоинт (или /parkour reset | /parkour dropper)
-    usage: /parkour [reset|dropper]
+    description: Меню всех 4 реальных карт паркура и дроппера (Пирамида, Spiral 3, Town, The Drop 2)
+    usage: /parkour [menu|pyramid|spiral|town|dropper|reset]
     aliases: [паркур]
+  spiral:
+    description: Реальная карта Parkour Spiral 3 (Hielke Maps, без конфликтов с Пирамидой)
+    usage: /spiral [reset]
+    aliases: [спираль, spiral3]
+  town:
+    description: Реальная карта Parkour Town (Hielke Maps, без конфликтов с Пирамидой)
+    usage: /town [reset]
+    aliases: [таун]
   dropper:
-    description: Отдельная карта паркура «Дроппер» (10 тематических шахт, без конфликтов с Пирамидой)
+    description: Реальная карта Дроппера «The Drop 2» (Chocobodo, 10 уровней, Y=313 → -63)
     usage: /dropper [1-10|menu|reset]
     aliases: [дроппер, drop]
   cp:
