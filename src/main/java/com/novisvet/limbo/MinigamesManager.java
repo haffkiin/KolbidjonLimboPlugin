@@ -87,7 +87,7 @@ import java.util.UUID;
 public class MinigamesManager implements Listener {
 
     public enum Mode {
-        PARKOUR, SKYWARS, BEDWARS, TNTRUN, SUMO, MACE_FFA, SPLEEF,
+        PARKOUR, DROPPER, SKYWARS, BEDWARS, TNTRUN, SUMO, MACE_FFA, SPLEEF,
         COOKIE_MILK, GRAVITY_SWAP, GIFT_HEIST, GLASS_BRIDGE, HIDE_SEEK
     }
 
@@ -177,6 +177,7 @@ public class MinigamesManager implements Listener {
     private BedWarsManager bedWars;
     private CookieMilkGame cookieMilk;
     private UniqueMinigamesManager uniqueGames;
+    private DropperManager dropper;
     private final LobbyConfig lobbyConfig = new LobbyConfig();
     private final SkyWarsWorldManager swWorlds = new SkyWarsWorldManager(this);
 
@@ -190,6 +191,10 @@ public class MinigamesManager implements Listener {
 
     public void setUniqueMinigames(UniqueMinigamesManager ug) {
         this.uniqueGames = ug;
+    }
+
+    public void setDropperManager(DropperManager dr) {
+        this.dropper = dr;
     }
 
     public LobbyConfig getLobbyConfig() {
@@ -248,6 +253,10 @@ public class MinigamesManager implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             UUID id = p.getUniqueId();
             Mode m = playerMode.getOrDefault(id, Mode.PARKOUR);
+            if (m == Mode.DROPPER) {
+                if (dropper != null) dropper.updateScoreboard(p);
+                continue;
+            }
             if (m == Mode.PARKOUR || m == Mode.COOKIE_MILK || m == Mode.GRAVITY_SWAP
                     || m == Mode.GIFT_HEIST || m == Mode.GLASS_BRIDGE || m == Mode.HIDE_SEEK) {
                 continue;
@@ -532,6 +541,10 @@ public class MinigamesManager implements Listener {
         inv.setItem(24, menuItem(Material.MACE, "§b§l🔨 Mace + Wind Charge FFA",
                 "§7Арена 26.2 с батутами и башнями!",
                 "§7Игроков: §f" + countInMode(Mode.MACE_FFA), "", "§a▸ Нажмите, чтобы играть (/mace)"));
+        inv.setItem(25, menuItem(Material.WATER_BUCKET, "§b§l⬇ Дроппер §7(10 уровней)",
+                "§7Отдельная карта паркура — 10 шахт!",
+                "§7Полностью изолирована от Пирамиды.",
+                "§7Игроков: §f" + countInMode(Mode.DROPPER), "", "§a▸ Нажмите, чтобы прыгнуть (/dropper)"));
 
         // Нижний ряд: Профиль и Возврат
         inv.setItem(39, menuItem(Material.NETHER_STAR, "§e★ Ваши победы за сессию: §f" + wins,
@@ -1514,6 +1527,9 @@ public class MinigamesManager implements Listener {
         if (uniqueGames != null) {
             uniqueGames.leaveAll(p);
         }
+        if (dropper != null) {
+            dropper.leavePlayer(p);
+        }
         boolean wasInTnt = tntAlive.remove(id);
         tntParticipants.remove(id);
         boolean wasInSpleef = spleefAlive.remove(id);
@@ -1606,6 +1622,7 @@ public class MinigamesManager implements Listener {
                 case 22 -> { if (uniqueGames != null) uniqueGames.joinGravity(p); }
                 case 23 -> joinSumo(p);
                 case 24 -> joinMaceFfa(p);
+                case 25 -> { if (dropper != null) dropper.joinDropper(p); }
                 case 40 -> p.performCommand("back");
                 case 41 -> {
                     if (!p.isOp()) return;

@@ -1,8 +1,8 @@
 name: KolbidjonLimboPlugin
-version: 3.1.0
+version: 3.2.0
 main: com.novisvet.limbo.KolbidjonLimboPlugin
 api-version: '1.21'
-description: "Лимбо-хаб с 12 мини-играми (SkyWars 5 карт, BedWars 3 темы, Прятки, Охота за Подарками, Паркур-Пирамида, Печенька, Хрустальный Мост, TNT Run, Spleef, Грави-Шторм, Sumo, Mace FFA) и автовозвратом на основной сервер."
+description: "Лимбо-хаб с 13 мини-играми (SkyWars 5 карт, BedWars 3 темы, Прятки, Охота за Подарками, Паркур-Пирамида, Дроппер, Печенька, Хрустальный Мост, TNT Run, Spleef, Грави-Шторм, Sumo, Mace FFA) и автовозвратом на основной сервер."
 commands:
   back:
     description: Вернуться на основной сервер
@@ -40,9 +40,13 @@ commands:
     usage: /spleef
     aliases: [сплиф]
   parkour:
-    description: Вернуться в Паркур-Пирамиду на свой чекпоинт (или /parkour reset)
-    usage: /parkour [reset]
+    description: Вернуться в Паркур-Пирамиду на свой чекпоинт (или /parkour reset | /parkour dropper)
+    usage: /parkour [reset|dropper]
     aliases: [паркур]
+  dropper:
+    description: Отдельная карта паркура «Дроппер» (10 тематических шахт, без конфликтов с Пирамидой)
+    usage: /dropper [1-10|menu|reset]
+    aliases: [дроппер, drop]
   cp:
     description: Чекпоинты Паркура (вернуться / сохранить / сбросить)
     usage: /cp [set|reset]
