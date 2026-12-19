@@ -7,15 +7,14 @@
 ---
 
 ## Текущий статус
-- **Сборка:** `KolbidjonLimboPlugin v3.4.0` — 13 мини-игр + **5 реальных скачанных карт** паркура и дроппера: **Parkour Pyramid**, **Parkour Spiral 3**, **Parkour Town**, **The Easiest Dropper** и **The Drop 2**.
+- **Сборка:** `KolbidjonLimboPlugin v3.4.1` — 13 мини-игр + **4 реальные скачанные карты** (Parkour Pyramid, Parkour Spiral 3, Parkour Town, The Drop 2) + **Лёгкий Дроппер** (10 понятных вертикальных шахт с бассейнами `7×7` и `5×5`).
 - **Команды:** `/games`, `/back [force]`, `/stay`, `/bw`, `/sw`, `/hs`, `/gifts`, `/cookie`, `/bridge`, `/gravity`, `/tntrun`, `/spleef`, `/sumo`, `/mace`, `/parkour [menu|pyramid|spiral|town|easydropper|dropper|reset]`, `/spiral [reset]`, `/town [reset]`, `/easydropper [1-10|menu|reset]`, `/dropper [1-10|menu|reset|easy]`, `/cp [set|reset]`.
 
 ## Выполненные этапы
-- **2026-12-19 — Лёгкая реальная карта Дроппера «The Easiest Dropper» (v3.4.0):**
-  - Добавлена вторая реальная карта дроппера **`The Easiest Dropper`** (`world_dropper_easiest`, вырезаны только 1 157 нужных чанков — всего `5.56 MB`, обезврежено `115` командных блоков, 0 датапаков).
-  - **10 лёгких ярких уровней:** Радужный Тоннель (с авто-окном 3×3 и порталом в 2-ю шахту), GLaDOS, Игровой ПК, Маленький Мир, Метрополис, Солнечная Система, Незер, Пиксель-Арт, Анатомия (без воды, как в оригинале) и Радуга.
-  - Команды `/easydropper [1-10|menu|reset]` (алиасы `/edrop`, `/edropper`, `/легкийдроппер`), `/dropper easy`, `/parkour easydropper`, кнопка в `/parkour menu` (слот 14) и переключатель карт в `/dropper menu` (слот 22), независимый прогресс (`<uuid>:easiest`).
-  - TDD: расширен `ExtraParkourCheck`, пройдены **8/8 автотестов**.
+- **2026-12-19 — Понятный вертикальный «Лёгкий Дроппер» (v3.4.1):**
+  - Заменена запутанная приключенческая карта `The Easiest Dropper` (с закрытыми комнатами-загадками) на чистый, понятный вертикальный **Лёгкий Дроппер** (`DropperArenaBuilder`, 10 тематических шахт по 96 блоков в `world_minigames`, `X=5500`): стоишь прямо над шахтой лицом вниз в воду (`pitch=45°`), огромные бассейны `7×7` (уровни 1–6) и `5×5` (уровни 7–10), 6–8 широких слоёв препятствий, 0 комнат-загадок и 0 лишней нагрузки на RAM.
+  - Команды `/easydropper [1-10|menu|reset]` (`/edrop`, `/dropper easy`, `/parkour easydropper`), кнопка в `/parkour menu` (слот 14) и переключатель в `/dropper menu` (слот 22).
+  - TDD: обновлены `DropperCheck` и `ExtraParkourCheck`, пройдены **8/8 автотестов**.
 - **2026-12-19 — Фикс конвертации карт 26.3 → 26.2 и механик паркура/дроппера (v3.3.1):**
   - **Полная конвертация NBT `BlockState` (`26.3` `DataVersion=5023` → `26.2` `DataVersion=4903`)** для `world_parkour_spiral3` (`5 397` чанков/сущностей) и `world_parkour_town` (`5 131` чанк/сущность): `261 389` записей `palette`, `block_state` и `DisplayState` переведены из нового формата 26.3 (`TAG_String` / `{"": ...}` / `{id, properties}`) в формат 26.2 (`{Name, Properties}`), `verify_errors = 0`. Исправлена пустота блоков и спам `Recoverable errors` / `Invalid block entity` в логах.
   - **ExtraParkourManager:** исправлен спавн `Parkour Town` (`0.5, 52.0, -14.5` попадало в воду `z=-15` → перенесено на `0.5, 52.0, -13.5`, песок перед стартовой плитой); добавлены все **24 оригинальные зоны сброса левитации** (`SPIRAL3_CLEAR_ZONES`) из `map_commands.mcfunction` `Parkour Spiral 3`.

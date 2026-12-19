@@ -59,11 +59,10 @@ import java.util.UUID;
 public class DropperManager implements Listener {
 
     public static final String REAL_WORLD_NAME = "world_dropper_thedrop2";
-    public static final String EASY_WORLD_NAME = "world_dropper_easiest";
 
     public enum DropperMap {
         THE_DROP_2("thedrop2", REAL_WORLD_NAME, "§b⬇ The Drop 2"),
-        EASIEST("easiest", EASY_WORLD_NAME, "§a🪶 The Easiest Dropper");
+        EASIEST("easiest", "world_minigames", "§a🪶 Лёгкий Дроппер");
 
         public final String id;
         public final String worldName;
@@ -75,34 +74,6 @@ public class DropperManager implements Listener {
             this.displayName = displayName;
         }
     }
-
-    public record EasyDropperLevel(
-            int number,
-            String name,
-            String difficulty,
-            Material icon,
-            double spawnX,
-            double spawnY,
-            double spawnZ,
-            double winX,
-            double winY,
-            double winZ,
-            double winRadius,
-            boolean requireWater
-    ) {}
-
-    public static final List<EasyDropperLevel> EASY_LEVELS = List.of(
-            new EasyDropperLevel(1, "§d⚡ Радужный Тоннель", "§aОчень легко", Material.GLOWSTONE, 1009.5, 253.0, 465.5, 1027.0, 2.0, 61.0, 18.0, true),
-            new EasyDropperLevel(2, "§7🤖 GLaDOS", "§aОчень легко", Material.IRON_BLOCK, 2000.5, 255.0, 98.5, 1994.0, 101.0, 88.0, 16.0, true),
-            new EasyDropperLevel(3, "§b🖥 Игровой ПК", "§aОчень легко", Material.BLUE_CONCRETE, 1036.5, 169.0, 761.5, 991.0, 11.0, 843.0, 22.0, true),
-            new EasyDropperLevel(4, "§2🌍 Маленький Мир", "§aЛегко", Material.GRASS_BLOCK, 560.5, 177.0, 1509.5, 476.0, 14.0, 1540.0, 36.0, true),
-            new EasyDropperLevel(5, "§e🏙 Метрополис", "§aЛегко", Material.QUARTZ_BLOCK, 347.5, 250.0, -163.5, 354.0, 49.0, -173.0, 16.0, true),
-            new EasyDropperLevel(6, "§5🪐 Солнечная Система", "§aЛегко", Material.END_STONE, 150.5, 256.0, 983.5, 187.0, 24.0, 968.0, 36.0, true),
-            new EasyDropperLevel(7, "§c🔥 Незер", "§aЛегко", Material.NETHERRACK, 310.5, 253.0, 143.5, 315.0, 3.0, 141.0, 14.0, false),
-            new EasyDropperLevel(8, "§d🎨 Пиксель-Арт", "§aЛегко", Material.LIME_WOOL, 300.5, 252.0, -2.5, 331.0, 3.0, 0.0, 16.0, false),
-            new EasyDropperLevel(9, "§c🧬 Анатомия", "§eСредне", Material.RED_CONCRETE, 16.5, 254.0, -546.5, 16.0, 2.0, -536.0, 22.0, false),
-            new EasyDropperLevel(10, "§6🌈 Радуга (Финал)", "§eСредне", Material.MAGENTA_WOOL, 616.5, 248.0, 14.5, 492.0, 22.0, 7.0, 24.0, false)
-    );
 
     public record RealDropperLevel(
             int number,
@@ -173,7 +144,6 @@ public class DropperManager implements Listener {
     private final Map<UUID, Long> runStartMs = new HashMap<>();
     private final Map<UUID, Long> lastOutcomeMs = new HashMap<>();
     private World realDropperWorld;
-    private World easyDropperWorld;
     private boolean usingRealMap = false;
 
     public DropperManager(KolbidjonLimboPlugin plugin, MinigamesManager hub) {
@@ -213,25 +183,6 @@ public class DropperManager implements Listener {
             return DropOutcome.FAIL;
         }
         return DropOutcome.FALLING;
-    }
-
-    public static DropOutcome evaluateEasyDropOutcome(EasyDropperLevel lvl, double x, double y, double z,
-                                                      boolean inWater, boolean tookFallDamage) {
-        if (lvl != null) {
-            double horiz = Math.hypot(x - lvl.winX(), z - lvl.winZ());
-            boolean nearFinish = horiz <= lvl.winRadius() && Math.abs(y - lvl.winY()) <= 8.0;
-            if (nearFinish && (!lvl.requireWater() || inWater)) {
-                return DropOutcome.WIN_LEVEL;
-            }
-        }
-        if (tookFallDamage || y < -2.0) {
-            return DropOutcome.FAIL;
-        }
-        return DropOutcome.FALLING;
-    }
-
-    public static boolean isEasyLevel1Portal(double x, double y, double z) {
-        return y <= 5.0 && y >= -2.0 && Math.hypot(x - 1009.5, z - 468.5) <= 10.0;
     }
 
     private static String progressKey(UUID id, DropperMap map) {
@@ -277,26 +228,6 @@ public class DropperManager implements Listener {
 
     private World getOrLoadWorld(DropperMap map) {
         if (map == DropperMap.EASIEST) {
-            if (hasWorldOnDisk(EASY_WORLD_NAME)) {
-                if (easyDropperWorld == null) {
-                    easyDropperWorld = Bukkit.getWorld(EASY_WORLD_NAME);
-                    if (easyDropperWorld == null) {
-                        WorldCreator wc = new WorldCreator(EASY_WORLD_NAME);
-                        wc.generator(new VoidChunkGenerator());
-                        wc.generateStructures(false);
-                        easyDropperWorld = wc.createWorld();
-                    }
-                    if (easyDropperWorld != null) {
-                        easyDropperWorld.setKeepSpawnInMemory(false);
-                        easyDropperWorld.setAutoSave(false);
-                        hub.configureNoMobsWorld(easyDropperWorld);
-                    }
-                }
-                if (easyDropperWorld != null) {
-                    usingRealMap = true;
-                    return easyDropperWorld;
-                }
-            }
             usingRealMap = false;
             return hub.getOrCreateArenaWorldPublic();
         }
@@ -386,11 +317,7 @@ public class DropperManager implements Listener {
         String lvlName = levelDisplayName(map, cur.currentLevel());
         String lvlDiff = levelDifficulty(map, cur.currentLevel());
         p.sendMessage(map.displayName + " §8| §fУровень §e" + cur.currentLevel() + "/10 §7— " + lvlName + " §8(" + lvlDiff + "§8)");
-        if (map == DropperMap.EASIEST && cur.currentLevel() == 1) {
-            p.sendMessage("§7Прыгайте в окно в стекле прямо перед вами! Выбор уровня: §f/edrop menu §7| Карты: §f/parkour menu");
-        } else {
-            p.sendMessage("§7Прыгайте вниз в воду/финиш! Выбор уровня: §f/dropper menu §7| Все карты: §f/parkour menu");
-        }
+        p.sendMessage("§7Прыгайте прямо вниз в воду! Выбор уровня: §f/dropper menu §7| Все карты: §f/parkour menu");
     }
 
     public void leavePlayer(Player p) {
@@ -409,12 +336,12 @@ public class DropperManager implements Listener {
 
     private String levelDisplayName(DropperMap map, int num) {
         int idx = clamp(num - 1, 0, 9);
-        return map == DropperMap.EASIEST ? EASY_LEVELS.get(idx).name() : REAL_LEVELS.get(idx).name();
+        return map == DropperMap.EASIEST ? DropperArenaBuilder.LEVELS.get(idx).name() : REAL_LEVELS.get(idx).name();
     }
 
     private String levelDifficulty(DropperMap map, int num) {
         int idx = clamp(num - 1, 0, 9);
-        return map == DropperMap.EASIEST ? EASY_LEVELS.get(idx).difficulty() : REAL_LEVELS.get(idx).difficulty();
+        return map == DropperMap.EASIEST ? DropperArenaBuilder.LEVELS.get(idx).difficulty() : REAL_LEVELS.get(idx).difficulty();
     }
 
     public void updateScoreboard(Player p) {
@@ -432,7 +359,7 @@ public class DropperManager implements Listener {
         lines.add("§fВремя: §e" + formatTimeMs(elapsed));
         lines.add("§fРекорд: §a" + formatTimeMs(prog.bestRunMs()));
         lines.add("§8§m------------------");
-        String title = map == DropperMap.EASIEST ? "§a§l🪶 EASIEST DROPPER" : "§b§l⬇ THE DROP 2";
+        String title = map == DropperMap.EASIEST ? "§a§l🪶 ЛЁГКИЙ ДРОППЕР" : "§b§l⬇ THE DROP 2";
         GameScoreboardManager.show(p, title, lines);
     }
 
@@ -442,7 +369,7 @@ public class DropperManager implements Listener {
 
     public void openLevelMenu(Player p, DropperMap map) {
         DropperProgress prog = getProgress(p.getUniqueId(), map);
-        String invTitle = map == DropperMap.EASIEST ? "§a§l🪶 Easiest Dropper — Уровни" : "§b§l⬇ The Drop 2 — Уровни";
+        String invTitle = map == DropperMap.EASIEST ? "§a§l🪶 Лёгкий Дроппер — Уровни" : "§b§l⬇ The Drop 2 — Уровни";
         Inventory inv = Bukkit.createInventory(new DropperMenuHolder(map), 36, invTitle);
         ItemStack border = menuItem(Material.GRAY_STAINED_GLASS_PANE, "§8");
         for (int i = 0; i < 36; i++) {
@@ -453,7 +380,7 @@ public class DropperManager implements Listener {
             int num = i + 1;
             boolean unlocked = num <= prog.unlockedLevel() || p.isOp();
             boolean current = num == prog.currentLevel();
-            Material icon = map == DropperMap.EASIEST ? EASY_LEVELS.get(i).icon() : REAL_LEVELS.get(i).icon();
+            Material icon = map == DropperMap.EASIEST ? DropperArenaBuilder.LEVELS.get(i).icon() : REAL_LEVELS.get(i).icon();
             String name = levelDisplayName(map, num);
             String diff = levelDifficulty(map, num);
             Material mat = unlocked ? icon : Material.BARRIER;
@@ -477,24 +404,12 @@ public class DropperManager implements Listener {
     private void teleportToLevel(Player p, World w, DropperMap map, int levelNum) {
         int idx = clamp(levelNum - 1, 0, 9);
         Location spawn;
-        if (usingRealMap && map == DropperMap.EASIEST) {
-            EasyDropperLevel lvl = EASY_LEVELS.get(idx);
-            if (levelNum == 1) {
-                // Открываем 3x3 окно в стеклянном полу (оригинальный /fill таймер убран, чтобы не мешать игрокам)
-                for (int x = 1008; x <= 1010; x++) {
-                    for (int z = 467; z <= 469; z++) {
-                        Block b = w.getBlockAt(x, 252, z);
-                        if (b.getType() != Material.AIR) b.setType(Material.AIR, false);
-                    }
-                }
-            }
-            spawn = new Location(w, lvl.spawnX(), lvl.spawnY(), lvl.spawnZ(), 0.0f, 30.0f);
-        } else if (usingRealMap) {
-            RealDropperLevel lvl = REAL_LEVELS.get(idx);
-            spawn = new Location(w, lvl.spawnX(), lvl.spawnY(), lvl.spawnZ(), 0.0f, 35.0f);
-        } else {
+        if (map == DropperMap.EASIEST || !usingRealMap) {
             DropperArenaBuilder.ensureLevelBuilt(w, idx);
             spawn = DropperArenaBuilder.levelSpawn(w, idx);
+        } else {
+            RealDropperLevel lvl = REAL_LEVELS.get(idx);
+            spawn = new Location(w, lvl.spawnX(), lvl.spawnY(), lvl.spawnZ(), 0.0f, 35.0f);
         }
         p.setVelocity(new Vector(0, 0, 0));
         p.setFallDistance(0f);
@@ -504,7 +419,7 @@ public class DropperManager implements Listener {
 
     private void giveDropperItems(Player p, DropperMap map) {
         p.getInventory().clear();
-        String label = map == DropperMap.EASIEST ? "Easiest Dropper" : "The Drop 2";
+        String label = map == DropperMap.EASIEST ? "Лёгкого Дроппера" : "The Drop 2";
         p.getInventory().setItem(0, menuItem(Material.COMPASS, "§b§lВыбор уровня (1–10)", "§7ПКМ — открыть уровни " + label));
         p.getInventory().setItem(4, menuItem(Material.REDSTONE, "§e§l↺ Повторить уровень", "§7ПКМ — мгновенно вернуться наверх"));
         p.getInventory().setItem(8, menuItem(Material.RED_BED, "§cВыйти в меню (/games)", "§7ПКМ — список всех игр"));
@@ -577,8 +492,7 @@ public class DropperManager implements Listener {
 
     @EventHandler
     public void onChunkLoad(ChunkLoadEvent e) {
-        String wn = e.getWorld().getName();
-        if (!wn.equalsIgnoreCase(REAL_WORLD_NAME) && !wn.equalsIgnoreCase(EASY_WORLD_NAME)) return;
+        if (!e.getWorld().getName().equalsIgnoreCase(REAL_WORLD_NAME)) return;
         for (BlockState bs : e.getChunk().getTileEntities()) {
             if (bs instanceof CommandBlock cb && !cb.getCommand().isEmpty()) {
                 cb.setCommand("");
@@ -601,21 +515,11 @@ public class DropperManager implements Listener {
 
         DropperMap map = activeMap.getOrDefault(p.getUniqueId(), DropperMap.THE_DROP_2);
         DropOutcome outcome;
-        if (usingRealMap && map == DropperMap.EASIEST) {
-            DropperProgress prog = getProgress(p.getUniqueId(), map);
-            if (prog.currentLevel() == 1 && isEasyLevel1Portal(to.getX(), to.getY(), to.getZ())) {
-                p.setFallDistance(0f);
-                p.teleport(new Location(to.getWorld(), 1028.5, 254.0, 61.5, 0.0f, 30.0f));
-                p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.3f);
-                return;
-            }
-            EasyDropperLevel lvl = EASY_LEVELS.get(clamp(prog.currentLevel() - 1, 0, 9));
-            outcome = evaluateEasyDropOutcome(lvl, to.getX(), to.getY(), to.getZ(), inWater, false);
-        } else if (usingRealMap) {
-            outcome = evaluateRealDropOutcome(to.getY(), inWater, false);
-        } else {
+        if (map == DropperMap.EASIEST || !usingRealMap) {
             boolean standingOnSolid = p.isOnGround() && below.isSolid();
             outcome = evaluateDropOutcome(to.getY(), inWater, false, standingOnSolid);
+        } else {
+            outcome = evaluateRealDropOutcome(to.getY(), inWater, false);
         }
 
         if (outcome == DropOutcome.WIN_LEVEL) {

@@ -279,10 +279,10 @@ public class ExtraParkourManager implements Listener {
                 "§7Реальная карта Hielke Maps — вертикальный город!",
                 "§7Высота подъёма до Y=320, свои чекпоинты",
                 "§7Полностью изолирована от Пирамиды!", "", "§a▸ Играть (/town)"));
-        inv.setItem(14, menuItem(Material.FEATHER, "§a§l🪶 The Easiest Dropper §7(Лёгкий)",
-                "§7Реальная лёгкая карта — 10 ярких уровней!",
-                "§7GLaDOS, Игровой ПК, Солнечная Система, Радуга...",
-                "§7Большие бассейны, ноль конфликтов!", "", "§a▸ Играть (/easydropper)"));
+        inv.setItem(14, menuItem(Material.FEATHER, "§a§l🪶 Лёгкий Дроппер §7(10 шахт)",
+                "§7Понятные вертикальные шахты (96 бл.) — сразу видно воду!",
+                "§7Огромные бассейны 7×7 и 5×5, 10 тем: Лёд, Вулкан, Неон...",
+                "§7Никаких комнат-загадок, ноль конфликтов!", "", "§a▸ Играть (/easydropper)"));
         inv.setItem(15, menuItem(Material.WATER_BUCKET, "§b§l⬇ The Drop 2 §7(Классика)",
                 "§7Реальная карта Chocobodo — 10 уровней (370 бл.)!",
                 "§7Trees, Rainbow, Redstone, Nether, Ocean, End...",

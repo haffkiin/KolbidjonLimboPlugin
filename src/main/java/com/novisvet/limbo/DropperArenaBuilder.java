@@ -54,26 +54,26 @@ public final class DropperArenaBuilder {
     ) {}
 
     public static final List<DropperLevel> LEVELS = List.of(
-            new DropperLevel(1, "§b❄ Ледяной Колодец", "§aЛегко", Material.BLUE_ICE,
+            new DropperLevel(1, "§b❄ Ледяной Колодец", "§aОчень легко", Material.BLUE_ICE,
                     Material.SNOW_BLOCK, Material.PACKED_ICE, Material.BLUE_ICE, Material.LIGHT_BLUE_STAINED_GLASS, Material.SEA_LANTERN, 3, 6),
-            new DropperLevel(2, "§2🌲 Хвойная Шахта", "§aЛегко", Material.SPRUCE_LOG,
+            new DropperLevel(2, "§2🌲 Хвойная Шахта", "§aОчень легко", Material.SPRUCE_LOG,
                     Material.SPRUCE_PLANKS, Material.SPRUCE_LOG, Material.MOSS_BLOCK, Material.SPRUCE_LEAVES, Material.LANTERN, 3, 6),
             new DropperLevel(3, "§d🍬 Карамельная Труба", "§aЛегко", Material.PINK_CONCRETE,
-                    Material.RED_CONCRETE, Material.WHITE_CONCRETE, Material.PINK_STAINED_GLASS, Material.MAGENTA_CONCRETE, Material.GLOWSTONE, 2, 7),
-            new DropperLevel(4, "§3🌊 Океанская Бездна", "§eСредне", Material.PRISMARINE_BRICKS,
-                    Material.PRISMARINE_BRICKS, Material.DARK_PRISMARINE, Material.CYAN_STAINED_GLASS, Material.WARPED_PLANKS, Material.SEA_LANTERN, 2, 7),
-            new DropperLevel(5, "§c🔥 Незеритовый Вулкан", "§eСредне", Material.MAGMA_BLOCK,
-                    Material.NETHER_BRICKS, Material.BASALT, Material.RED_STAINED_GLASS, Material.ORANGE_CONCRETE, Material.SHROOMLIGHT, 2, 8),
-            new DropperLevel(6, "§c🍄 Грибной Провал", "§eСредне", Material.RED_MUSHROOM_BLOCK,
-                    Material.MUSHROOM_STEM, Material.RED_MUSHROOM_BLOCK, Material.BROWN_MUSHROOM_BLOCK, Material.WHITE_WOOL, Material.SHROOMLIGHT, 2, 8),
-            new DropperLevel(7, "§b⚡ Неоновый Туннель", "§6Сложно", Material.CYAN_CONCRETE,
-                    Material.BLACK_CONCRETE, Material.GRAY_CONCRETE, Material.CYAN_CONCRETE, Material.MAGENTA_CONCRETE, Material.SEA_LANTERN, 2, 9),
-            new DropperLevel(8, "§f☁ Облачный Каскад", "§6Сложно", Material.QUARTZ_BLOCK,
-                    Material.QUARTZ_BLOCK, Material.LIGHT_BLUE_CONCRETE, Material.WHITE_WOOL, Material.LIGHT_BLUE_STAINED_GLASS, Material.GLOWSTONE, 1, 9),
-            new DropperLevel(9, "§e🏛 Древний Храм", "§cЭксперт", Material.CHISELED_SANDSTONE,
-                    Material.SANDSTONE, Material.CUT_SANDSTONE, Material.GOLD_BLOCK, Material.ORANGE_TERRACOTTA, Material.GLOWSTONE, 1, 10),
-            new DropperLevel(10, "§6🎄 Новогодняя Звезда", "§cЭксперт", Material.GOLD_BLOCK,
-                    Material.GREEN_CONCRETE, Material.RED_CONCRETE, Material.GOLD_BLOCK, Material.DARK_OAK_PLANKS, Material.GLOWSTONE, 1, 10)
+                    Material.RED_CONCRETE, Material.WHITE_CONCRETE, Material.PINK_STAINED_GLASS, Material.MAGENTA_CONCRETE, Material.GLOWSTONE, 3, 6),
+            new DropperLevel(4, "§3🌊 Океанская Бездна", "§aЛегко", Material.PRISMARINE_BRICKS,
+                    Material.PRISMARINE_BRICKS, Material.DARK_PRISMARINE, Material.CYAN_STAINED_GLASS, Material.WARPED_PLANKS, Material.SEA_LANTERN, 3, 6),
+            new DropperLevel(5, "§c🔥 Незеритовый Вулкан", "§aЛегко", Material.MAGMA_BLOCK,
+                    Material.NETHER_BRICKS, Material.BASALT, Material.RED_STAINED_GLASS, Material.ORANGE_CONCRETE, Material.SHROOMLIGHT, 3, 7),
+            new DropperLevel(6, "§c🍄 Грибной Провал", "§aЛегко", Material.RED_MUSHROOM_BLOCK,
+                    Material.MUSHROOM_STEM, Material.RED_MUSHROOM_BLOCK, Material.BROWN_MUSHROOM_BLOCK, Material.WHITE_WOOL, Material.SHROOMLIGHT, 3, 7),
+            new DropperLevel(7, "§b⚡ Неоновый Туннель", "§eСредне", Material.CYAN_CONCRETE,
+                    Material.BLACK_CONCRETE, Material.GRAY_CONCRETE, Material.CYAN_CONCRETE, Material.MAGENTA_CONCRETE, Material.SEA_LANTERN, 2, 7),
+            new DropperLevel(8, "§f☁ Облачный Каскад", "§eСредне", Material.QUARTZ_BLOCK,
+                    Material.QUARTZ_BLOCK, Material.LIGHT_BLUE_CONCRETE, Material.WHITE_WOOL, Material.LIGHT_BLUE_STAINED_GLASS, Material.GLOWSTONE, 2, 7),
+            new DropperLevel(9, "§e🏛 Древний Храм", "§eСредне", Material.CHISELED_SANDSTONE,
+                    Material.SANDSTONE, Material.CUT_SANDSTONE, Material.GOLD_BLOCK, Material.ORANGE_TERRACOTTA, Material.GLOWSTONE, 2, 8),
+            new DropperLevel(10, "§6🎄 Новогодняя Звезда", "§eСредне", Material.GOLD_BLOCK,
+                    Material.GREEN_CONCRETE, Material.RED_CONCRETE, Material.GOLD_BLOCK, Material.DARK_OAK_PLANKS, Material.GLOWSTONE, 2, 8)
     );
 
     private static final Set<Integer> builtLevels = new HashSet<>();
@@ -86,8 +86,8 @@ public final class DropperArenaBuilder {
 
     public static Location levelSpawn(World w, int index) {
         int cz = levelCenterZ(index);
-        // Стартовый балкон у северной стены (-Z), игрок смотрит на юг (+Z) прямо вниз в шахту
-        return new Location(w, ORIGIN_X + 0.5, TOP_Y + 1.0, cz - SHAFT_RADIUS + 2.5, 0.0f, 35.0f);
+        // Стартовый балкон у северной стены (-Z), игрок смотрит прямо вниз в открытую шахту и видит воду
+        return new Location(w, ORIGIN_X + 0.5, TOP_Y + 1.0, cz - SHAFT_RADIUS + 2.5, 0.0f, 45.0f);
     }
 
     public static boolean isPoolCell(DropperLevel lvl, int dx, int dz) {

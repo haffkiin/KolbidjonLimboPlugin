@@ -50,8 +50,8 @@ public class DropperCheck {
                         "Dropper shafts must not overlap along Z");
             }
             usedZ.add(cz);
-            assertTrue(lvl.poolHalfSize() >= 1 && lvl.poolHalfSize() <= 3,
-                    "Landing pool half-size must be 1..3 (3x3..7x7)");
+            assertTrue(lvl.poolHalfSize() >= 2 && lvl.poolHalfSize() <= 3,
+                    "Easy Dropper landing pool half-size must be 2..3 (5x5..7x7 water)");
         }
 
         // 2. Every level obstacle layout must be strictly passable (open window at every layer)
