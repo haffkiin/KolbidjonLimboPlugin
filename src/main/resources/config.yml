@@ -9,7 +9,7 @@ main-server:
   # Сколько подряд успешных сигналов нужно, чтобы считать основной сервер полностью готовым
   confirm-online-checks: 2
   # Обратный отсчёт перед автовозвратом в секундах
-  return-countdown-seconds: 5
+  return-countdown-seconds: 15
   # Использовать ли Transfer Packet обратно на основной сервер (работает по прямому IP без anycast-фильтра)
   auto-transfer-back: true
   # Отключать ли PvP между игроками в паркур-лобби

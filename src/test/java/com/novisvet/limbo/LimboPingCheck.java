@@ -64,6 +64,13 @@ public class LimboPingCheck {
         assertEquals(0.5, KolbidjonLimboPlugin.computeSnowballDamage(0.0, true), "snowman snowball deals 0.5");
         assertEquals(3.0, KolbidjonLimboPlugin.computeSnowballDamage(3.0, false), "preserve higher vanilla damage");
 
+        // 9. Return countdown default = 15s and pitch stays within Minecraft [0.5, 2.0] bounds
+        assertEquals(15, KolbidjonLimboPlugin.DEFAULT_RETURN_COUNTDOWN_SECONDS, "Default return countdown must be 15 seconds");
+        float pStart = KolbidjonLimboPlugin.computeCountdownPitch(15, 15);
+        float pEnd = KolbidjonLimboPlugin.computeCountdownPitch(15, 1);
+        assertTrue(pStart >= 0.99f && pStart <= 1.01f, "Start pitch ~1.0f");
+        assertTrue(pEnd > pStart && pEnd <= 2.0f, "End pitch rises smoothly and stays <= 2.0f");
+
         System.out.println("LimboPingCheck: OK");
     }
 }

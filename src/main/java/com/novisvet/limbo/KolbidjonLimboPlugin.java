@@ -40,6 +40,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
 
+    public static final int DEFAULT_RETURN_COUNTDOWN_SECONDS = 15;
+
     private String mainHost;
     private int mainPort;
     private int pingIntervalSec;
@@ -151,7 +153,7 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
         heartbeatToken = getConfig().getString("main-server.heartbeat-token", "kolbidjon-hb-2026");
         heartbeatTimeoutMs = Math.max(6, getConfig().getInt("main-server.heartbeat-timeout-seconds", 14)) * 1000L;
         confirmOnlineChecks = Math.max(1, getConfig().getInt("main-server.confirm-online-checks", 2));
-        returnCountdownSec = Math.max(2, getConfig().getInt("main-server.return-countdown-seconds", 5));
+        returnCountdownSec = Math.max(2, getConfig().getInt("main-server.return-countdown-seconds", DEFAULT_RETURN_COUNTDOWN_SECONDS));
         autoTransferBack = getConfig().getBoolean("main-server.auto-transfer-back", false);
         disablePvp = getConfig().getBoolean("main-server.disable-pvp", true);
 
@@ -353,9 +355,16 @@ public class KolbidjonLimboPlugin extends JavaPlugin implements Listener, Comman
                             + " сек§f. Напишите §e/stay§f, если хотите допрыгать паркур.");
                 }
                 p.sendTitle("§a✔ Сервер запущен!", "§fВозврат через §e" + secs + " сек §7(/stay — остаться)", 0, 25, 5);
-                p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.0f + (returnCountdownSec - secs) * 0.1f);
+                p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, computeCountdownPitch(returnCountdownSec, secs));
             }
         }
+    }
+
+    public static float computeCountdownPitch(int totalSeconds, int remainingSeconds) {
+        int safeTotal = Math.max(1, totalSeconds);
+        int elapsed = Math.max(0, safeTotal - remainingSeconds);
+        float pitch = 1.0f + elapsed * (0.8f / safeTotal);
+        return Math.min(2.0f, Math.max(0.5f, pitch));
     }
 
     @EventHandler
